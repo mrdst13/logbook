@@ -1534,6 +1534,14 @@ function openRosterNotLoggedReview() {
   showImportPreview(legs, t('pendingToday.subtitle', { n: legs.length }));
 }
 
+// Thousands grouped the way each language groups them: 1 500 in French,
+// 1,500 in English. toLocaleString() with no locale follows the device, so a
+// French card on an English phone read '1,500 h'.
+function _dashHrsNum(n, fr) {
+  try { return (+n || 0).toLocaleString(fr ? 'fr-CA' : 'en-CA'); }
+  catch (e) { return String(n); }
+}
+
 function _dashRenderNextColumn() {
   const el = document.getElementById('dashNextColumn');
   if (!el) return;
@@ -1741,7 +1749,17 @@ function _dashRenderNextColumn() {
     : totalHrs;
 
   let next, prev, label, achievedForBar;
-  if (personalGoal > 0 && personalGoal > achievedInCategory) {
+  // A goal the pilot SET is his until he changes it — reaching it is not a
+  // reason to throw it away. The condition used to be
+  // `personalGoal > achievedInCategory`, so the moment Martin crossed his
+  // 1500 h on type the card silently fell back to the generic career ladder
+  // and showed 5000. Worse, re-entering 1500 could not stick: any target at
+  // or below what he had flown was discarded again on the next render, so the
+  // goal looked unchangeable. (Martin 2026-12-10: "jai atteint les 1500
+  // heures dans on type la barre que je trackait et tu as changer ca a 5000
+  // sans raison et je peux pas le changer".)
+  const goalReached = personalGoal > 0 && achievedInCategory >= personalGoal;
+  if (personalGoal > 0) {
     // Typed personal goal active — track THIS counter, not total
     next = personalGoal;
     prev = milestones.filter(m => m <= achievedInCategory).pop() || 0;
@@ -1758,12 +1776,12 @@ function _dashRenderNextColumn() {
         'total': fr ? 'total'           : 'total',
       }[k]) || '';
     };
-    label = `${next.toLocaleString()} hrs ${kindWord(personalKind, personalContext)}`.trim();
+    label = `${_dashHrsNum(next, fr)} ${fr ? 'h' : 'hrs'} ${kindWord(personalKind, personalContext)}`.trim();
   } else {
     next = milestones.find(m => totalHrs < m) || (milestones[milestones.length - 1] + 5000);
     prev = milestones.filter(m => m < next && m <= totalHrs).pop() || 0;
     achievedForBar = totalHrs;
-    label = `${next.toLocaleString()} hrs`;
+    label = `${_dashHrsNum(next, fr)} ${fr ? 'h' : 'hrs'}`;
   }
   const remain = Math.max(0, next - achievedForBar);
   // Percentage is ABSOLUTE (achieved ÷ goal) so it agrees with "hrs to go".
@@ -1778,8 +1796,13 @@ function _dashRenderNextColumn() {
     tone: 'quiet',
     kicker: fr ? 'JALON' : 'MILESTONE',
     title: label,
-    sub: fr ? `Plus que ${remain.toFixed(1)} hrs · ${pct.toFixed(0)}%` : `${remain.toFixed(1)} hrs to go · ${pct.toFixed(0)}%`,
-    chip: personalGoal > 0 ? (fr ? 'OBJECTIF' : 'GOAL') : ('' + next),
+    // Reaching the goal is the good news — say so, with the hours that did it,
+    // instead of "0.0 hrs to go".
+    sub: goalReached
+      ? (fr ? `Objectif atteint · ${achievedForBar.toFixed(1)} h` : `Goal reached · ${achievedForBar.toFixed(1)} hrs`)
+      : (fr ? `Plus que ${remain.toFixed(1)} h · ${pct.toFixed(0)} %` : `${remain.toFixed(1)} hrs to go · ${pct.toFixed(0)}%`),
+    chip: goalReached ? (fr ? 'ATTEINT' : 'REACHED')
+        : personalGoal > 0 ? (fr ? 'OBJECTIF' : 'GOAL') : ('' + next),
     onclick: "openDashDrill('milestone')",
     progress: {
       pct: pct,

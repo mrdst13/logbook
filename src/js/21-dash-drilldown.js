@@ -337,8 +337,12 @@ function _drillMilestone(s, profile, fr, F) {
   const defaultMilestones = [50, 100, 250, 500, 750, 1000, 1500, 2500, 5000, 10000, 15000, 20000];
   const nextAuto = defaultMilestones.find(m => totalHrs < m) || (defaultMilestones[defaultMilestones.length - 1] + 5000);
 
-  // Active target: personal goal if set + ahead of achieved, else auto
-  const activeTarget = (currentGoal > achieved) ? currentGoal : nextAuto;
+  // Active target: the goal he SET, whether or not he has passed it. Tying it
+  // to `currentGoal > achieved` meant a reached goal vanished behind the
+  // generic ladder here too, so the panel disagreed with nothing he had typed
+  // and re-entering the same number changed nothing. (Martin 2026-12-10.)
+  const goalReached = currentGoal > 0 && achieved >= currentGoal;
+  const activeTarget = (currentGoal > 0) ? currentGoal : nextAuto;
   const activeAchieved = (currentGoal > 0) ? achieved : totalHrs;
   const remain = Math.max(0, activeTarget - activeAchieved);
   const pct = activeTarget > 0 ? Math.min(100, (activeAchieved / activeTarget) * 100) : 0;
@@ -362,7 +366,8 @@ function _drillMilestone(s, profile, fr, F) {
     { k: fr ? 'Heures dans la catégorie' : 'Hours in this category',
       v: `<strong>${F(activeAchieved)}</strong> ${fr ? 'h' : 'hrs'}` },
     { k: fr ? 'Objectif personnel' : 'Personal goal', v: goalDisplay },
-    { k: fr ? 'Restant pour la cible' : 'Remaining to target', v: `${F(remain)} ${fr ? 'h' : 'hrs'}` },
+    { k: fr ? 'Restant pour la cible' : 'Remaining to target',
+      v: goalReached ? (fr ? 'atteint' : 'reached') : `${F(remain)} ${fr ? 'h' : 'hrs'}` },
     { k: fr ? 'Progression' : 'Progress', v: `<strong>${pct.toFixed(0)}%</strong>` },
   ];
 
@@ -377,6 +382,9 @@ function _drillMilestone(s, profile, fr, F) {
   ].map(([v, lbl]) => `<option value="${v}" ${v === currentKind ? 'selected' : ''}>${esc(lbl)}</option>`).join('');
 
   const editor = `
+    ${goalReached ? `<div class="dash-drill-note" style="margin-bottom:var(--s-2);">${esc(fr
+      ? 'Objectif atteint. Il reste affiché tel quel : à vous de fixer la prochaine cible quand vous voudrez, Cumulo ne la changera pas tout seul.'
+      : 'Goal reached. It stays as you set it: the next target is yours to choose, and Cumulo will not change it on its own.')}</div>` : ''}
     <div class="dash-drill-sub">${esc(fr ? 'Fixer un objectif personnel' : 'Set a personal goal')}</div>
     <div style="display:flex; flex-direction:column; gap:var(--s-2);">
       <select id="dashGoalKind" onchange="(function(){const ac=document.getElementById('dashGoalContextWrap');ac.style.display=document.getElementById('dashGoalKind').value==='aircraft'?'block':'none';})()" style="height:38px; padding:0 12px; font-size:14px; border:1px solid var(--border); border-radius:var(--r-sm); background:var(--bg-surface); color:var(--text);">
