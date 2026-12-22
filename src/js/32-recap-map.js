@@ -1,0 +1,581 @@
+// ═══════════════════════════════════════════
+// FEATURE 9b — YEAR RECAP: ROUTE MAP + SHAREABLE CARD
+// ═══════════════════════════════════════════
+//  The Recap page already counted the year well. What it had no way to do was
+//  SHOW it: a pilot's year is a shape on a map, and the one thing he might
+//  actually want to post is a picture of it.
+//
+//  Everything here is drawn from the logbook and nothing else. A leg whose two
+//  airports are not both in AIRPORT_COORDS is not placed, not estimated, and
+//  not quietly dropped either — the count of unplaced legs is reported under
+//  the map, the same way the distance fact already reports what it could not
+//  measure. Empty beats guessed, and a map that lies about where someone flew
+//  is worse than no map.
+//
+//  The share card carries NO pilot name: it is made to leave the device.
+// ═══════════════════════════════════════════
+
+// ─── The network behind the map ────────────────────────────────────────────
+// A leg contributes ONE arc between its two endpoints; repeats thicken it.
+// Airport weight counts LANDINGS, matching _recapAirportVisits — a round trip
+// weighs its destination once, not twice, so the map agrees with the list
+// beside it instead of telling a second story.
+function recapNetwork(flightsArr) {
+  const pts = {};        // icao -> { icao, iata, lat, lon, visits }
+  const legs = {};       // "A|B" (sorted) -> { a, b, n }
+  let unplaced = 0, placed = 0;
+
+  const coords = (typeof AIRPORT_COORDS !== 'undefined') ? AIRPORT_COORDS : {};
+  const toIcao = (code) => {
+    if (!code) return '';
+    const c = String(code).trim().toUpperCase();
+    if (coords[c]) return c;
+    if (typeof iataToIcao === 'function') {
+      const i = iataToIcao(c);
+      if (i && coords[i]) return i;
+    }
+    return '';
+  };
+
+  (flightsArr || []).forEach(f => {
+    if (!f || f.isSim) return;                  // a simulator session flies nowhere
+    const parts = String(f.route || '').split(/[\s\-\/]+/).map(s => s.trim()).filter(Boolean);
+    const depRaw = f.dep_icao || parts[0] || '';
+    const arrRaw = f.arr_icao || parts[parts.length - 1] || '';
+    const a = toIcao(depRaw), b = toIcao(arrRaw);
+    if (!a || !b || a === b) { unplaced++; return; }
+    placed++;
+
+    [[a, false], [b, true]].forEach(([icao, isArrival]) => {
+      if (!pts[icao]) {
+        const c = coords[icao];
+        pts[icao] = { icao: icao, lat: c.lat, lon: c.lon, name: c.name || '', visits: 0 };
+      }
+      if (isArrival) pts[icao].visits++;
+    });
+
+    const key = a < b ? a + '|' + b : b + '|' + a;
+    if (!legs[key]) legs[key] = { a: a < b ? a : b, b: a < b ? b : a, n: 0 };
+    legs[key].n++;
+  });
+
+  return {
+    points: Object.keys(pts).map(k => pts[k]).sort((x, y) => y.visits - x.visits),
+    legs: Object.keys(legs).map(k => legs[k]).sort((x, y) => y.n - x.n),
+    placed: placed,
+    unplaced: unplaced,
+  };
+}
+
+// ─── Projection ────────────────────────────────────────────────────────────
+// Web Mercator, then fitted to the points actually flown. Fitting to the data
+// rather than to a fixed window means a year spent between Ottawa and Halifax
+// fills the frame as well as one that reaches Mexico.
+function _recapProject(points, w, h, pad) {
+  // BOTH axes in the same units. x was degrees of longitude while y was
+  // Mercator units built from radians — a factor of about 57 between them, so
+  // every network was squashed into a horizontal stripe and the coast with it.
+  // (Martin 2026-12-22: 'des ligne tout croche' — the bend was not the cause.)
+  const merc = (lat) => Math.log(Math.tan(Math.PI / 4 + (Math.max(-85, Math.min(85, lat)) * Math.PI / 180) / 2));
+  const lonR = (lon) => lon * Math.PI / 180;
+  if (!points.length) return null;
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  points.forEach(p => {
+    const x = lonR(p.lon), y = merc(p.lat);
+    if (x < minX) minX = x; if (x > maxX) maxX = x;
+    if (y < minY) minY = y; if (y > maxY) maxY = y;
+  });
+  // A single airport, or a perfectly vertical/horizontal pair, would divide by
+  // zero: give it a minimum span so the frame stays sane.
+  const spanX = Math.max(maxX - minX, 0.02);
+  const spanY = Math.max(maxY - minY, 0.012);
+  const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+  const innerW = w - pad * 2, innerH = h - pad * 2;
+  const scale = Math.min(innerW / spanX, innerH / spanY);
+  return function (lat, lon) {
+    return {
+      x: w / 2 + (lonR(lon) - cx) * scale,
+      y: h / 2 - (merc(lat) - cy) * scale,
+    };
+  };
+}
+
+// The path a leg actually takes, sampled along the great circle and projected
+// point by point.
+//
+// The first version bent every leg by a fixed perpendicular offset in SCREEN
+// space. On a wide, shallow map that produced arcs bowing in arbitrary
+// directions, crossing each other at random: Martin, 2026-12-22, "des ligne
+// tout croche", and he was right. A great circle drawn on Mercator curves on
+// its own, the way a route on a wall map does — short legs read almost
+// straight, long ones lean north the way the aeroplane actually flies. It is
+// both the better drawing and the truer one.
+function _recapGreatCircle(lat1, lon1, lat2, lon2, steps) {
+  const toR = (d) => d * Math.PI / 180, toD = (r) => r * 180 / Math.PI;
+  const f1 = toR(lat1), l1 = toR(lon1), f2 = toR(lat2), l2 = toR(lon2);
+  const sinHalfLat = Math.sin((f2 - f1) / 2), sinHalfLon = Math.sin((l2 - l1) / 2);
+  const d = 2 * Math.asin(Math.sqrt(sinHalfLat * sinHalfLat + Math.cos(f1) * Math.cos(f2) * sinHalfLon * sinHalfLon));
+  if (!isFinite(d) || d === 0) return [[lat1, lon1], [lat2, lon2]];
+  const n = Math.max(2, steps || 48);
+  const pts = [];
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    const a = Math.sin((1 - t) * d) / Math.sin(d);
+    const b = Math.sin(t * d) / Math.sin(d);
+    const x = a * Math.cos(f1) * Math.cos(l1) + b * Math.cos(f2) * Math.cos(l2);
+    const y = a * Math.cos(f1) * Math.sin(l1) + b * Math.cos(f2) * Math.sin(l2);
+    const z = a * Math.sin(f1) + b * Math.sin(f2);
+    pts.push([toD(Math.atan2(z, Math.sqrt(x * x + y * y))), toD(Math.atan2(y, x))]);
+  }
+  return pts;
+}
+
+// ─── The map, as SVG (screen) ──────────────────────────────────────────────
+// The bounding box of the network, in projected units. A transcontinental
+// year is wide and shallow; a north-south one is tall. Sizing the frame to
+// the data beats a fixed box that leaves a thin band floating in the middle.
+function recapAspect(points) {
+  const merc = (lat) => Math.log(Math.tan(Math.PI / 4 + (Math.max(-85, Math.min(85, lat)) * Math.PI / 180) / 2));
+  if (!points || !points.length) return 0.45;
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  points.forEach(p => {
+    const x = p.lon * Math.PI / 180, y = merc(p.lat);
+    if (x < minX) minX = x; if (x > maxX) maxX = x;
+    if (y < minY) minY = y; if (y > maxY) maxY = y;
+  });
+  const sx = Math.max(maxX - minX, 0.02), sy = Math.max(maxY - minY, 0.012);
+  return sy / sx;
+}
+
+// Meridians and parallels behind the routes.
+//
+// Correct arcs on a bare field still read as a flat scribble: Martin's network
+// spans 55 degrees of longitude against 10 of latitude, so with nothing behind
+// it the whole year collapses onto one line — "extremement laid", 2026-12-22.
+// A graticule is real geography, costs no data, and turns a plot into a map:
+// the lines bend with the projection, so the eye reads latitude at a glance.
+// Returned as [{x1,y1,x2,y2}] in frame coordinates, already clipped.
+function recapGraticule(proj, w, h, bounds) {
+  const out = [];
+  const inside = (q) => q.x >= -40 && q.x <= w + 40 && q.y >= -40 && q.y <= h + 40;
+  const latStep = 10, lonStep = 15;
+  const lat0 = Math.floor(bounds.minLat / latStep) * latStep - latStep;
+  const lat1 = Math.ceil(bounds.maxLat / latStep) * latStep + latStep;
+  const lon0 = Math.floor(bounds.minLon / lonStep) * lonStep - lonStep;
+  const lon1 = Math.ceil(bounds.maxLon / lonStep) * lonStep + lonStep;
+  for (let lat = lat0; lat <= lat1; lat += latStep) {
+    const pts = [];
+    for (let lon = lon0; lon <= lon1; lon += 2) pts.push(proj(lat, lon));
+    for (let i = 1; i < pts.length; i++) {
+      if (inside(pts[i - 1]) || inside(pts[i])) out.push({ x1: pts[i - 1].x, y1: pts[i - 1].y, x2: pts[i].x, y2: pts[i].y });
+    }
+  }
+  for (let lon = lon0; lon <= lon1; lon += lonStep) {
+    const pts = [];
+    for (let lat = lat0; lat <= lat1; lat += 2) pts.push(proj(lat, lon));
+    for (let i = 1; i < pts.length; i++) {
+      if (inside(pts[i - 1]) || inside(pts[i])) out.push({ x1: pts[i - 1].x, y1: pts[i - 1].y, x2: pts[i].x, y2: pts[i].y });
+    }
+  }
+  return out;
+}
+
+// The degrees the network spans, for the graticule to cover.
+function recapBounds(points) {
+  let minLat = 90, maxLat = -90, minLon = 180, maxLon = -180;
+  (points || []).forEach(p => {
+    if (p.lat < minLat) minLat = p.lat; if (p.lat > maxLat) maxLat = p.lat;
+    if (p.lon < minLon) minLon = p.lon; if (p.lon > maxLon) maxLon = p.lon;
+  });
+  return { minLat, maxLat, minLon, maxLon };
+}
+
+// The coast, projected and clipped to the frame.
+//
+// The graticule that first stood here was not enough: correct arcs over an
+// empty field still read as a flat scribble. Land behind them is what makes a
+// route map a map. Returns an array of point runs in frame coordinates, each
+// already broken where it leaves the view, so a continent on the far side of
+// the world costs a couple of comparisons rather than a stroke.
+function recapCoastPaths(proj, w, h) {
+  if (typeof coastlineLines !== 'function') return [];
+  const pad = 60;
+  const inView = (q) => q.x > -pad && q.x < w + pad && q.y > -pad && q.y < h + pad;
+  const out = [];
+  coastlineLines().forEach(line => {
+    let run = [];
+    for (let i = 0; i < line.length; i++) {
+      const q = proj(line[i][1], line[i][0]);   // stored [lon, lat]
+      if (inView(q)) {
+        run.push(q);
+      } else {
+        // Keep the step that leaves the frame so the stroke reaches the edge
+        // instead of stopping short of it.
+        if (run.length) { run.push(q); out.push(run); run = []; }
+      }
+    }
+    if (run.length > 1) out.push(run);
+  });
+  return out.filter(r => r.length > 1);
+}
+
+function recapMapSVG(net, opts) {
+  const o = opts || {};
+  const w = o.width || 920, pad = o.pad || 46;
+  // A floor on the aspect: the projection stays isotropic, so this adds
+  // margin rather than stretching anything, and the map stops being a slit.
+  // A floor on the aspect: the projection stays isotropic, so this adds
+  // margin rather than stretching anything, and leaves room for the coast
+  // above and below a network that happens to sit in one latitude band.
+  const h = o.height || Math.round(Math.max(300, Math.min(560, (w - pad * 2) * Math.max(0.52, recapAspect(net && net.points)) + pad * 2)));
+  const label = o.labelCount == null ? 16 : o.labelCount;   // collision skipping thins them
+  if (!net || !net.points.length) return '';
+  const proj = _recapProject(net.points, w, h, pad);
+  const maxLeg = net.legs.reduce((m, l) => Math.max(m, l.n), 1);
+  const maxVis = net.points.reduce((m, p) => Math.max(m, p.visits), 1);
+
+  const grat = recapCoastPaths(proj, w, h)
+    .map(run => `<path d="${run.map((q, i) => (i ? 'L' : 'M') + q.x.toFixed(1) + ' ' + q.y.toFixed(1)).join(' ')}" fill="none" stroke="var(--text-muted)" stroke-width="1.1" stroke-opacity="0.8" stroke-linejoin="round" stroke-linecap="round"/>`)
+    .join('');
+
+  const arcs = net.legs.map(l => {
+    const A = net.points.find(p => p.icao === l.a), B = net.points.find(p => p.icao === l.b);
+    if (!A || !B) return '';
+    const path = _recapGreatCircle(A.lat, A.lon, B.lat, B.lon, 40)
+      .map(c => proj(c[0], c[1]))
+      .map((q, i) => (i ? 'L' : 'M') + q.x.toFixed(1) + ' ' + q.y.toFixed(1))
+      .join(' ');
+    const t = l.n / maxLeg;
+    const sw = (0.9 + t * 2.6).toFixed(2);
+    const op = (0.3 + t * 0.55).toFixed(2);
+    return `<path d="${path}" fill="none" stroke="var(--accent)" stroke-width="${sw}" stroke-opacity="${op}" stroke-linecap="round" stroke-linejoin="round"/>`;
+  }).join('');
+
+  // Labels are placed busiest-first and skipped where one would land on a
+  // label already drawn. In a hub network the east end is a knot of airports a
+  // few pixels apart, and stacked codes are less readable than fewer codes.
+  const taken = [];
+  const fits = (x, y, wid) => {
+    const box = { x1: x - 2, y1: y - 9, x2: x + wid + 2, y2: y + 5 };
+    for (const b of taken) {
+      if (box.x1 < b.x2 && box.x2 > b.x1 && box.y1 < b.y2 && box.y2 > b.y1) return false;
+    }
+    taken.push(box);
+    return true;
+  };
+  const dots = net.points.map((p, i) => {
+    const q = proj(p.lat, p.lon);
+    const r = (2.4 + (p.visits / maxVis) * 4.2).toFixed(1);
+    let lab = '';
+    if (i < label) {
+      const lw = p.icao.length * 6.8;
+      const flip = (q.x + (+r) + 5 + lw) > (w - 8);
+      const lx = flip ? (q.x - (+r) - 5 - lw) : (q.x + (+r) + 5), ly = q.y + 3.5;
+      if (fits(lx, ly, lw)) {
+        lab = `<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" font-family="var(--font-mono)" font-size="11" font-weight="600" fill="var(--text)" paint-order="stroke" stroke="var(--bg-surface)" stroke-width="3">${esc(p.icao)}</text>`;
+      }
+    }
+    return `<circle cx="${q.x.toFixed(1)}" cy="${q.y.toFixed(1)}" r="${r}" fill="var(--accent)" fill-opacity="0.92"/><circle cx="${q.x.toFixed(1)}" cy="${q.y.toFixed(1)}" r="${(+r + 2.6).toFixed(1)}" fill="var(--accent)" fill-opacity="0.14"/>${lab}`;
+  }).join('');
+
+  return `<svg viewBox="0 0 ${w} ${h}" width="100%" height="auto" role="img" preserveAspectRatio="xMidYMid meet" style="display:block">${grat}${arcs}${dots}</svg>`;
+}
+
+// ─── The facts worth putting on a card ─────────────────────────────────────
+// Each one is read from the logbook or left out. `allFlights` is the whole
+// book, needed to tell a FIRST visit from a repeat — an airport is new only if
+// it appears nowhere before this year.
+function recapHighlights(yearFlights, allFlights, year) {
+  const ys = (yearFlights || []).filter(f => f && !f.isSim);
+  const out = {};
+  const hoursOf = (f) => (typeof flightTimeOf === 'function') ? flightTimeOf(f) : (+f.total || +f.block || 0);
+
+  out.hours = ys.reduce((s, f) => s + hoursOf(f), 0);
+  out.legs = ys.length;
+  out.night = ys.reduce((s, f) => s + ((typeof nightHoursOf === 'function') ? nightHoursOf(f) : 0), 0);
+  out.landings = ys.reduce((s, f) => s + (+f.ldgDay || 0) + (+f.ldgNight || 0), 0);
+  out.tails = [...new Set(ys.map(f => String(f.reg || '').trim().toUpperCase()).filter(Boolean))].length;
+
+  // Busiest month, by hours.
+  const byMonth = {};
+  ys.forEach(f => {
+    const m = String(f.date || '').slice(0, 7);
+    if (m) byMonth[m] = (byMonth[m] || 0) + hoursOf(f);
+  });
+  const top = Object.keys(byMonth).sort((a, b) => byMonth[b] - byMonth[a])[0];
+  out.busiestMonth = top ? { month: top, hours: byMonth[top] } : null;
+
+  // Longest single leg, by flight time.
+  let longest = null;
+  ys.forEach(f => { const h = hoursOf(f); if (h > 0 && (!longest || h > longest.hours)) longest = { hours: h, route: f.route || '', date: f.date || '' }; });
+  out.longest = longest;
+
+  // Airports seen for the first time THIS year: in the year's arrivals, and in
+  // no earlier flight at all.
+  const codesOf = (f) => String(f.route || '').split(/[\s\-\/]+/).map(s => s.trim().toUpperCase()).filter(s => s.length === 3 || s.length === 4);
+  const before = new Set();
+  (allFlights || []).forEach(f => {
+    if (!f || f.isSim) return;
+    if (String(f.date || '') < String(year) + '-01-01') codesOf(f).forEach(c => before.add(c));
+  });
+  const seenThisYear = new Set();
+  ys.forEach(f => codesOf(f).forEach(c => seenThisYear.add(c)));
+  out.newAirports = [...seenThisYear].filter(c => !before.has(c)).sort();
+
+  return out;
+}
+
+// ─── Screen rendering ──────────────────────────────────────────────────────
+function renderRecapMap(yearFlights) {
+  const host = document.getElementById('recapMap');
+  if (!host) return;
+  const fr = (typeof getLang === 'function') && getLang() === 'fr';
+  const net = recapNetwork(yearFlights);
+  const note = document.getElementById('recapMapNote');
+
+  if (!net.points.length) {
+    host.innerHTML = `<p style="color:var(--text-muted);font-family:var(--font-mono);font-size:12px;margin:0">${esc(t('recap.map.none'))}</p>`;
+    if (note) note.textContent = '';
+    return;
+  }
+  host.innerHTML = recapMapSVG(net, { width: 920 });   // height follows the shape flown
+  if (note) {
+    note.textContent = net.unplaced > 0
+      ? t('recap.map.partial', { placed: net.placed, airports: net.points.length, unplaced: net.unplaced })
+      : t('recap.map.full', { placed: net.placed, airports: net.points.length });
+  }
+}
+
+// ─── The shareable card ────────────────────────────────────────────────────
+//  A 1080x1920 PNG, the shape a phone wants. Drawn on a canvas rather than
+//  screenshotted so the type stays crisp, and drawn dark because that is what
+//  a route map wants to be.
+//
+//  It carries no name, no licence number and no registration: this image is
+//  made to leave the device, and nothing on it should identify the pilot.
+const RECAP_CARD_W = 1080, RECAP_CARD_H = 1920;
+
+function _rcRound(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function _rcDrawMap(ctx, net, x, y, w, h) {
+  if (!net.points.length) return;
+  const proj = _recapProject(net.points, w, h, 72);
+  const maxLeg = net.legs.reduce((m, l) => Math.max(m, l.n), 1);
+  const maxVis = net.points.reduce((m, p) => Math.max(m, p.visits), 1);
+  ctx.save();
+  ctx.translate(x, y);
+
+  ctx.strokeStyle = 'rgba(150,190,240,0.30)';
+  ctx.lineWidth = 1.4;
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  recapCoastPaths(proj, w, h).forEach(run => {
+    ctx.beginPath();
+    run.forEach((q, i) => { if (i) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y); });
+    ctx.stroke();
+  });
+
+  net.legs.forEach(l => {
+    const A = net.points.find(p => p.icao === l.a), B = net.points.find(p => p.icao === l.b);
+    if (!A || !B) return;
+    const tt = l.n / maxLeg;
+    ctx.strokeStyle = 'rgba(96,180,255,' + (0.30 + tt * 0.55).toFixed(2) + ')';
+    ctx.lineWidth = 1.6 + tt * 4.2;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    _recapGreatCircle(A.lat, A.lon, B.lat, B.lon, 40).forEach((c, i) => {
+      const q = proj(c[0], c[1]);
+      if (i) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y);
+    });
+    ctx.stroke();
+  });
+
+  // Busiest first, and a code is skipped where it would land on one already
+  // drawn — on the card as on screen, fewer legible codes beat a knot of them.
+  const taken = [];
+  ctx.font = '600 23px "JetBrains Mono", ui-monospace, monospace';
+  net.points.forEach((p, i) => {
+    const q = proj(p.lat, p.lon);
+    const r = 4 + (p.visits / maxVis) * 7;
+    ctx.fillStyle = 'rgba(96,180,255,0.16)';
+    ctx.beginPath(); ctx.arc(q.x, q.y, r + 7, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#9fd4ff';
+    ctx.beginPath(); ctx.arc(q.x, q.y, r, 0, Math.PI * 2); ctx.fill();
+    if (i >= 14) return;
+    const wid = ctx.measureText(p.icao).width;
+    // Past the right edge the code would be cut in half, so it flips to the
+    // other side of its dot rather than bleeding off the card.
+    const flip = (q.x + r + 10 + wid) > (w - 24);
+    const lx = flip ? (q.x - r - 10 - wid) : (q.x + r + 10), ly = q.y + 8;
+    const box = { x1: lx - 4, y1: ly - 20, x2: lx + wid + 4, y2: ly + 8 };
+    let clash = false;
+    for (const b of taken) {
+      if (box.x1 < b.x2 && box.x2 > b.x1 && box.y1 < b.y2 && box.y2 > b.y1) { clash = true; break; }
+    }
+    if (clash) return;
+    taken.push(box);
+    ctx.fillStyle = 'rgba(233,242,255,0.95)';
+    ctx.textAlign = 'left';
+    ctx.fillText(p.icao, lx, ly);
+  });
+  ctx.restore();
+}
+
+// Builds the card and hands back a canvas. Pure drawing: no download, no DOM
+// insertion, so it can be exercised without a browser dialog.
+function buildRecapCard(year, yearFlights, allFlights) {
+  const fr = (typeof getLang === 'function') && getLang() === 'fr';
+  const cv = document.createElement('canvas');
+  cv.width = RECAP_CARD_W; cv.height = RECAP_CARD_H;
+  const ctx = cv.getContext('2d');
+  const net = recapNetwork(yearFlights);
+  const hi = recapHighlights(yearFlights, allFlights, year);
+  const nf = (n, d) => (+n || 0).toLocaleString(fr ? 'fr-CA' : 'en-CA', { minimumFractionDigits: d || 0, maximumFractionDigits: d || 0 });
+
+  const g = ctx.createLinearGradient(0, 0, 0, RECAP_CARD_H);
+  g.addColorStop(0, '#0a1424');
+  g.addColorStop(0.55, '#0d1b30');
+  g.addColorStop(1, '#0a1526');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, RECAP_CARD_W, RECAP_CARD_H);
+
+  ctx.textAlign = 'left';
+  ctx.font = '600 26px "Hanken Grotesk", system-ui, sans-serif';
+  ctx.fillStyle = 'rgba(159,212,255,0.75)';
+  ctx.fillText((fr ? 'VOTRE ANNÉE EN VOL' : 'YOUR YEAR IN THE AIR').split('').join('\u2009'), 72, 128);
+
+  ctx.font = '800 150px "Hanken Grotesk", system-ui, sans-serif';
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText(String(year), 68, 268);
+
+  // The map band takes the height the network actually needs. A fixed 700 px
+  // left a transcontinental year as a thin strip adrift in dead space.
+  // Everything below the map is measured first, and the map takes what is
+  // left. Giving the map a floor and anchoring the facts to the bottom edge
+  // put the two through each other as soon as a tall network pushed the grid
+  // down the page.
+  const mapTop = 288;
+  const cols = 3, cw = 300, ch = 132, gap = 18;
+  const gridRows = Math.max(1, Math.ceil(Math.min(9, net.points.length) / cols));
+  const factCount = Math.min(3, (hi.busiestMonth ? 1 : 0) + (hi.newAirports.length ? 1 : 0) + (hi.night > 0 ? 1 : 0) + 2);
+  const belowMap =
+      120                                   // headline figures
+    + 80                                    // section heading
+    + gridRows * (ch + gap)                 // the airport grid
+    + 44                                    // air before the facts
+    + factCount * 54                        // the facts
+    + 96;                                   // footer and bottom margin
+  const mapH = Math.max(300, Math.min(820, RECAP_CARD_H - mapTop - belowMap));
+  _rcDrawMap(ctx, net, 0, mapTop, RECAP_CARD_W, mapH);
+  let yy = mapTop + mapH + 86;
+
+  // Headline figures
+  const stats = [
+    [nf(hi.hours, 1), fr ? 'heures' : 'hours'],
+    [nf(hi.legs), fr ? 'vols' : 'flights'],
+    [nf(net.points.length), fr ? 'aéroports' : 'airports'],
+  ];
+  let sx = 72;
+  stats.forEach(([v, l]) => {
+    ctx.font = '800 84px "Hanken Grotesk", system-ui, sans-serif';
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(v, sx, yy);
+    ctx.font = '500 27px "Hanken Grotesk", system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(200,220,245,0.72)';
+    ctx.fillText(l, sx, yy + 41);
+    sx += 320;
+  });
+
+  // Most-logged airports, the grid the reference got right
+  ctx.font = '600 25px "Hanken Grotesk", system-ui, sans-serif';
+  ctx.fillStyle = 'rgba(159,212,255,0.75)';
+  yy += 143;
+  ctx.fillText((fr ? 'AÉROPORTS LES PLUS FRÉQUENTÉS' : 'MOST-LOGGED AIRPORTS').split('').join('\u2009'), 72, yy);
+
+  net.points.slice(0, 9).forEach((p, i) => {
+    const cx = 72 + (i % cols) * (cw + gap);
+    const cy = yy + 38 + Math.floor(i / cols) * (ch + gap);
+    ctx.fillStyle = 'rgba(255,255,255,0.055)';
+    _rcRound(ctx, cx, cy, cw, ch, 20); ctx.fill();
+    ctx.strokeStyle = 'rgba(159,212,255,0.16)'; ctx.lineWidth = 1.5;
+    _rcRound(ctx, cx, cy, cw, ch, 20); ctx.stroke();
+
+    ctx.font = '600 22px "JetBrains Mono", ui-monospace, monospace';
+    ctx.fillStyle = 'rgba(159,212,255,0.6)';
+    ctx.fillText(String(i + 1), cx + 22, cy + 42);
+    ctx.font = '700 42px "JetBrains Mono", ui-monospace, monospace';
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(p.icao, cx + 22, cy + 90);
+    ctx.font = '500 21px "Hanken Grotesk", system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(200,220,245,0.66)';
+    ctx.fillText(p.visits + (fr ? (p.visits === 1 ? ' atterrissage' : ' atterrissages') : (p.visits === 1 ? ' landing' : ' landings')), cx + 22, cy + 118);
+  });
+
+  // Two facts that the reference never shows, and only when real
+  const facts = [];
+  if (hi.busiestMonth) {
+    const d = new Date(hi.busiestMonth.month + '-01T00:00:00Z');
+    const mname = d.toLocaleDateString(fr ? 'fr-CA' : 'en-CA', { month: 'long', timeZone: 'UTC' });
+    facts.push([fr ? 'Mois le plus chargé' : 'Busiest month', mname + ' · ' + nf(hi.busiestMonth.hours, 1) + ' h']);
+  }
+  if (hi.newAirports.length) {
+    facts.push([fr ? 'Nouveaux aéroports' : 'New airports', hi.newAirports.slice(0, 6).join('  ')]);
+  }
+  if (hi.night > 0) facts.push([fr ? 'Heures de nuit' : 'Night hours', nf(hi.night, 1) + ' h']);
+  if (hi.landings > 0) facts.push([fr ? 'Atterrissages' : 'Landings', nf(hi.landings)]);
+  if (hi.tails > 0) facts.push([fr ? 'Appareils différents' : 'Aircraft flown', nf(hi.tails)]);
+
+  // Never so low that the last line sits on the wordmark.
+  let fy = Math.min(yy + 38 + gridRows * (ch + gap) + 44,
+                    RECAP_CARD_H - 118 - (Math.max(1, facts.slice(0, 3).length) - 1) * 54);
+  facts.slice(0, 3).forEach(([k, v]) => {
+    ctx.font = '500 24px "Hanken Grotesk", system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(200,220,245,0.6)';
+    ctx.fillText(k, 72, fy);
+    ctx.font = '700 32px "Hanken Grotesk", system-ui, sans-serif';
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'right';
+    ctx.fillText(v, RECAP_CARD_W - 72, fy);
+    ctx.textAlign = 'left';
+    fy += 54;
+  });
+
+  ctx.font = '600 24px "Hanken Grotesk", system-ui, sans-serif';
+  ctx.fillStyle = 'rgba(159,212,255,0.5)';
+  ctx.fillText('Cumulo', 72, RECAP_CARD_H - 54);
+  return cv;
+}
+
+async function exportRecapCard() {
+  const sel = document.getElementById('recapYear');
+  if (!sel) return;
+  const year = sel.value;
+  const yFlights = flights.filter(f => f.date && f.date.startsWith(year));
+  if (!yFlights.length) { showToast(t('recap.noFlights'), 'error'); return; }
+  try {
+    // Wait for the web fonts, or the card renders in a fallback face.
+    if (document.fonts && document.fonts.ready) { try { await document.fonts.ready; } catch (e) {} }
+    const cv = buildRecapCard(year, yFlights, flights);
+    cv.toBlob(function (blob) {
+      if (!blob) { showToast(t('recap.card.failed'), 'error'); return; }
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = 'cumulo-' + year + '.png';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      showToast(t('recap.card.saved'), 'success');
+    }, 'image/png');
+  } catch (e) {
+    console.error('[Recap] card failed', e);
+    showToast(t('recap.card.failed'), 'error');
+  }
+}

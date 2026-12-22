@@ -45,8 +45,12 @@ function renderRecap() {
     if (canvas && recapChartInst) { recapChartInst.destroy(); recapChartInst = null; }
     if (recapAirports) recapAirports.innerHTML = '';
     if (recapRoutes) recapRoutes.innerHTML = '';
+    if (typeof renderRecapMap === 'function') renderRecapMap([]);
     return;
   }
+
+  // The map goes first: a year of flying is a shape before it is a number.
+  if (typeof renderRecapMap === 'function') renderRecapMap(yFlights);
 
   // Stats
   // A simulator session is not flight time. Without this the Total card
