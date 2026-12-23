@@ -322,7 +322,7 @@ function recapMapSVG(net, opts) {
   }).join('');
 
   const defs = `<defs><linearGradient id="recapGround" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--recap-land-lit)"/><stop offset="1" stop-color="var(--recap-land)"/></linearGradient></defs>`;
-  return `<svg viewBox="0 0 ${w} ${h}" width="100%" height="auto" role="img" preserveAspectRatio="xMidYMid meet" style="display:block">${defs}${grat}${arcs}${dots}</svg>`;
+  return `<svg viewBox="0 0 ${w} ${h}" width="100%" role="img" preserveAspectRatio="xMidYMid meet" style="display:block;width:100%;height:auto">${defs}${grat}${arcs}${dots}</svg>`;
 }
 
 // ─── The facts worth putting on a card ─────────────────────────────────────
