@@ -59,15 +59,24 @@ function renderRecap() {
   // flightTimeOf, not raw block: the Recap stat card used to print simulator
   // block time as flight hours while the chart beside it did not.
   const block = yFlights.reduce((s,f) => s + ((typeof flightTimeOf === 'function') ? flightTimeOf(f) : (+f.total || +f.block || 0)), 0);
-  const ldg   = yFlights.reduce((s,f) => s + (f.isSim ? 0 : (+f.ldgDay||0) + (+f.ldgNight||0)), 0);
-  // Night = all night flying — shared nightHoursOf() so the Recap, Dashboard,
-  // PDF and drill-down never disagree for heli/SE/student pilots (incl. seNightDual).
-  const night = yFlights.reduce((s,f) => s + nightHoursOf(f), 0);
+  // Night time and landings used to sit here. Both are honest zeroes for a
+  // line pilot: the roster feed carries neither, and the app refuses to
+  // credit a landing it did not witness, because landings feed the
+  // five-in-six-months passenger recency of CAR 401.05(2)(b) and a guessed
+  // one would inflate it. So the card counted landings he happened to type,
+  // not landings he made. Martin, 2026-12-23: "je comprend pas comment tu
+  // calcul les landing mais ca fait pas de sens" — it did not, and the fix
+  // is to stop stating it, not to start guessing.
+  //
+  // In their place, two figures the feed can always support.
+  const legs = yFlights.filter(f => !f.isSim).length;
+  const ports = (typeof recapNetwork === 'function')
+    ? recapNetwork(yFlights).points.length : 0;
   document.getElementById('recapStats').innerHTML = [
     [t('recap.totalHoursLbl'), fmt(total), t('recap.hoursUnit')],
     [t('recap.blockHoursLbl'), fmt(block), t('recap.hoursUnit')],
-    [t('recap.nightTimeLbl'),  fmt(night), t('recap.hoursUnit')],
-    [t('recap.landingsLbl'),   ldg,        t('recap.totalUnit')],
+    [t('recap.flightsLbl'),    legs,       t('recap.totalUnit')],
+    [t('recap.airportsLbl'),   ports,      t('recap.totalUnit')],
   ].map(([lbl,val,unit]) => `
     <div class="stat-card">
       <div class="stat-label">${lbl}</div>
@@ -150,9 +159,12 @@ function renderRecap() {
       // Derived facts use BLOCK time (= Transport Canada flight time, CAR 101.01),
       // matching the dashboard hero and the monthly chart.
       const daysAir = block / 24;
-      // "Different aircraft" = distinct REGISTRATIONS (tails), not types — a pilot
-      // flying many tails of one type should not see "1 aircraft".
-      const acRegs = [...new Set(yFlights.map(f => (f.reg || '').trim().toUpperCase()).filter(Boolean))];
+      // "Different aircraft" was counted here, from distinct registrations.
+      // It is gone for the same reason landings and night time are: the
+      // roster feed publishes a tail only once one is assigned, so the
+      // figure was an undercount dressed up as a fleet. Martin named all
+      // three on 2026-12-23 ("il sont pas accurate anyway") and he was
+      // describing the data, not the design.
       const flightsCount = yFlights.length;
       const avgLen = flightsCount > 0 ? block / flightsCount : 0;
       const kmFmt = Math.round(km).toLocaleString(locale);
@@ -168,8 +180,7 @@ function renderRecap() {
       }
       facts.push(
         { text: t('recap.fun.days',     { n: daysAir.toFixed(1) }),    sub: t('recap.fun.daysSub') },
-        { text: t('recap.fun.flights',  { n: flightsCount }),          sub: t('recap.fun.flightsSub',  { avg: avgLen.toFixed(1) }) },
-        { text: t('recap.fun.aircraft', { n: acRegs.length }),        sub: t('recap.fun.aircraftSub') }
+        { text: t('recap.fun.flights',  { n: flightsCount }),          sub: t('recap.fun.flightsSub',  { avg: avgLen.toFixed(1) }) }
       );
       ff.innerHTML = facts.map(f => `
         <div class="recap-fun-item">

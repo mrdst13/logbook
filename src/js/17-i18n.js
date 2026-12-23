@@ -800,8 +800,8 @@ const STRINGS = {
  'recap.noFlights': 'No flights in this year.',
  'recap.totalHoursLbl':'Total Hours',
  'recap.blockHoursLbl':'Flight Time',
- 'recap.nightTimeLbl': 'Night Time',
- 'recap.landingsLbl': 'Landings',
+ 'recap.flightsLbl': 'Flights',
+ 'recap.airportsLbl': 'Airports',
  'recap.hoursUnit': 'hours',
  'recap.totalUnit': 'total',
  'recap.visit': '{n} visit',
@@ -816,8 +816,6 @@ const STRINGS = {
  'recap.fun.daysSub':     'out of 365 days in the year',
  'recap.fun.flights':     '{n} flights logged',
  'recap.fun.flightsSub':  'averaging {avg} h each',
- 'recap.fun.aircraft':    '{n} different aircraft',
- 'recap.fun.aircraftSub': 'your fleet for the year',
 
  // ─── Common toast messages
  'toast.saved': 'Saved',
@@ -2021,8 +2019,8 @@ const STRINGS = {
  'recap.noFlights': 'Aucun vol cette année.',
  'recap.totalHoursLbl':'Heures totales',
  'recap.blockHoursLbl':'Temps de vol',
- 'recap.nightTimeLbl': 'Temps de nuit',
- 'recap.landingsLbl': 'Atterrissages',
+ 'recap.flightsLbl': 'Vols',
+ 'recap.airportsLbl': 'Aéroports',
  'recap.hoursUnit': 'heures',
  'recap.totalUnit': 'total',
  'recap.visit': '{n} visite',
@@ -2037,8 +2035,6 @@ const STRINGS = {
  'recap.fun.daysSub':     'sur 365 jours dans l\'année',
  'recap.fun.flights':     '{n} vols enregistrés',
  'recap.fun.flightsSub':  'en moyenne {avg} h chacun',
- 'recap.fun.aircraft':    '{n} aéronefs différents',
- 'recap.fun.aircraftSub': 'votre flotte de l’année',
 
  // ─── Avis (toasts)
  'toast.saved': 'Enregistré',
