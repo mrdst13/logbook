@@ -372,6 +372,20 @@ function renderRecapMap(yearFlights) {
   }
 }
 
+// The code a person reads, which is not the code a logbook files under.
+//
+// A certifiable logbook is kept in ICAO - CYYZ, MWCR, MRLB - and the
+// entries, the PDF and the regulator keep it that way. A card meant to
+// leave the device is read by people, and people, Martin included, say
+// GCM and LIR. His own roster feed speaks IATA too: the iCal summary
+// reads "PD325 YOW-YLW", never CYOW-CYLW. So the card translates, and
+// falls back to ICAO for any field the airport table does not cover.
+function recapCode(icao) {
+  if (typeof airportLookup !== 'function') return icao;
+  const a = airportLookup(icao);
+  return (a && a.iata) ? a.iata : icao;
+}
+
 // ─── The shareable card ─────────────────────────────────────────────
 //  A 1080x1920 PNG, the shape a phone wants. Drawn on a canvas rather than
 //  screenshotted so the type stays crisp.
@@ -533,14 +547,15 @@ function _rcDrawMap(ctx, net, x, y, w, h) {
   ctx.lineJoin = 'round';
   marks.forEach((m, i) => {
     if (i >= 26) return;
-    const place = recapPlaceLabel(m.q, m.r + 3, ctx.measureText(m.p.icao).width, 22, taken, w, h);
+    const code = recapCode(m.p.icao);
+    const place = recapPlaceLabel(m.q, m.r + 3, ctx.measureText(code).width, 22, taken, w, h);
     if (!place) return;
     ctx.textAlign = place.anchor === 'middle' ? 'center' : place.anchor === 'end' ? 'right' : 'left';
     ctx.lineWidth = 5;
     ctx.strokeStyle = 'rgba(255,255,255,0.92)';
-    ctx.strokeText(m.p.icao, place.x, place.y);
+    ctx.strokeText(code, place.x, place.y);
     ctx.fillStyle = RC.ink;
-    ctx.fillText(m.p.icao, place.x, place.y);
+    ctx.fillText(code, place.x, place.y);
     ctx.textAlign = 'left';
   });
   ctx.restore();
@@ -664,7 +679,7 @@ function buildRecapCard(year, yearFlights) {
 
     ctx.font = '700 34px "JetBrains Mono", ui-monospace, monospace';
     ctx.fillStyle = RC.ink;
-    ctx.fillText(p.icao, cx, cy + 76);
+    ctx.fillText(recapCode(p.icao), cx, cy + 76);
 
     // The place, not just the code: what he remembers of a year is Liberia,
     // not MRLB. Trimmed to its column rather than spilling out of it.

@@ -148,8 +148,12 @@ function renderRecap() {
         yFlights.forEach(f => {
           const depICAO = f.dep_icao || (typeof iataToIcao === 'function' ? iataToIcao((f.route||'').split('-')[0]) : null);
           const arrICAO = f.arr_icao || (typeof iataToIcao === 'function' ? iataToIcao((f.route||'').split('-')[1]) : null);
-          const dep = depICAO && AIRPORT_COORDS[depICAO];
-          const arr = arrICAO && AIRPORT_COORDS[arrICAO];
+          // The curated table first, then the full airport set. Without the
+          // second half every sun destination counted as unmeasured, so the
+          // distance quietly left out his longest legs.
+          const geo = (c) => c && (AIRPORT_COORDS[c] || (typeof airportLookup === 'function' ? airportLookup(c) : null));
+          const dep = geo(depICAO);
+          const arr = geo(arrICAO);
           if (dep && arr) { km += haversineKM(dep.lat, dep.lon, arr.lat, arr.lon); measured++; }
           else { unmeasured++; }
         });

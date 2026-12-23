@@ -17208,8 +17208,12 @@ function renderRecap() {
         yFlights.forEach(f => {
           const depICAO = f.dep_icao || (typeof iataToIcao === 'function' ? iataToIcao((f.route||'').split('-')[0]) : null);
           const arrICAO = f.arr_icao || (typeof iataToIcao === 'function' ? iataToIcao((f.route||'').split('-')[1]) : null);
-          const dep = depICAO && AIRPORT_COORDS[depICAO];
-          const arr = arrICAO && AIRPORT_COORDS[arrICAO];
+          // The curated table first, then the full airport set. Without the
+          // second half every sun destination counted as unmeasured, so the
+          // distance quietly left out his longest legs.
+          const geo = (c) => c && (AIRPORT_COORDS[c] || (typeof airportLookup === 'function' ? airportLookup(c) : null));
+          const dep = geo(depICAO);
+          const arr = geo(arrICAO);
           if (dep && arr) { km += haversineKM(dep.lat, dep.lon, arr.lat, arr.lon); measured++; }
           else { unmeasured++; }
         });
@@ -30790,6 +30794,20 @@ function renderRecapMap(yearFlights) {
   }
 }
 
+// The code a person reads, which is not the code a logbook files under.
+//
+// A certifiable logbook is kept in ICAO - CYYZ, MWCR, MRLB - and the
+// entries, the PDF and the regulator keep it that way. A card meant to
+// leave the device is read by people, and people, Martin included, say
+// GCM and LIR. His own roster feed speaks IATA too: the iCal summary
+// reads "PD325 YOW-YLW", never CYOW-CYLW. So the card translates, and
+// falls back to ICAO for any field the airport table does not cover.
+function recapCode(icao) {
+  if (typeof airportLookup !== 'function') return icao;
+  const a = airportLookup(icao);
+  return (a && a.iata) ? a.iata : icao;
+}
+
 // ─── The shareable card ─────────────────────────────────────────────
 //  A 1080x1920 PNG, the shape a phone wants. Drawn on a canvas rather than
 //  screenshotted so the type stays crisp.
@@ -30951,14 +30969,15 @@ function _rcDrawMap(ctx, net, x, y, w, h) {
   ctx.lineJoin = 'round';
   marks.forEach((m, i) => {
     if (i >= 26) return;
-    const place = recapPlaceLabel(m.q, m.r + 3, ctx.measureText(m.p.icao).width, 22, taken, w, h);
+    const code = recapCode(m.p.icao);
+    const place = recapPlaceLabel(m.q, m.r + 3, ctx.measureText(code).width, 22, taken, w, h);
     if (!place) return;
     ctx.textAlign = place.anchor === 'middle' ? 'center' : place.anchor === 'end' ? 'right' : 'left';
     ctx.lineWidth = 5;
     ctx.strokeStyle = 'rgba(255,255,255,0.92)';
-    ctx.strokeText(m.p.icao, place.x, place.y);
+    ctx.strokeText(code, place.x, place.y);
     ctx.fillStyle = RC.ink;
-    ctx.fillText(m.p.icao, place.x, place.y);
+    ctx.fillText(code, place.x, place.y);
     ctx.textAlign = 'left';
   });
   ctx.restore();
@@ -31082,7 +31101,7 @@ function buildRecapCard(year, yearFlights) {
 
     ctx.font = '700 34px "JetBrains Mono", ui-monospace, monospace';
     ctx.fillStyle = RC.ink;
-    ctx.fillText(p.icao, cx, cy + 76);
+    ctx.fillText(recapCode(p.icao), cx, cy + 76);
 
     // The place, not just the code: what he remembers of a year is Liberia,
     // not MRLB. Trimmed to its column rather than spilling out of it.
@@ -31200,7 +31219,7 @@ function airportLookup(code) {
 // INIT
 // ═══════════════════════════════════════════
 // Build version stamp — bump every push so user can verify fresh load
-const BUILD_VERSION = '2026-12-23-6590a9e';
+const BUILD_VERSION = '2026-12-23-7b311a3';
 
 // ─── Self-update on launch ──────────────────────────────────────────
 // There is NO service worker, so a device that cached an old logbook.html
