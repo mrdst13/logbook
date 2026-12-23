@@ -321,6 +321,79 @@ const NAVBLUE_AUTO_SYNC_FOCUS_MS   = 15 * 60 * 1000;
 //  cross-country (CAR 401.34) calculations
 // ─────────────────────────────────────────────────────────────────
 const AIRPORT_COORDS = {
+  // Sun and charter network, added 2026-12-22 — see 24-airports.js.
+  MRLB: { lat: 10.5933, lon: -85.5444, name: "Liberia CR" },
+  MRPV: { lat: 9.9571, lon: -84.1399, name: "San José Pavas" },
+  MPSA: { lat: 8.9733, lon: -79.5556, name: "Panama Albrook" },
+  MGGT: { lat: 14.5833, lon: -90.5275, name: "Guatemala City" },
+  MHLM: { lat: 15.4526, lon: -87.9236, name: "San Pedro Sula" },
+  MNMG: { lat: 12.1415, lon: -86.1682, name: "Managua" },
+  MZBZ: { lat: 17.5391, lon: -88.3082, name: "Belize City" },
+  TNCC: { lat: 12.1889, lon: -68.9598, name: "Curaçao" },
+  TNCB: { lat: 12.131, lon: -68.2685, name: "Bonaire" },
+  TNCM: { lat: 18.041, lon: -63.1089, name: "St Maarten" },
+  TAPA: { lat: 17.1367, lon: -61.7927, name: "Antigua" },
+  TLPC: { lat: 13.7332, lon: -60.9526, name: "St Lucia Hewanorra" },
+  TTPP: { lat: 10.5954, lon: -61.3372, name: "Port of Spain" },
+  TGPY: { lat: 12.0042, lon: -61.7862, name: "Grenada" },
+  TKPK: { lat: 17.3111, lon: -62.7187, name: "St Kitts" },
+  TDPD: { lat: 15.547, lon: -61.3, name: "Dominica Douglas" },
+  MDST: { lat: 19.4061, lon: -70.6047, name: "Santiago DR" },
+  MDLR: { lat: 18.4507, lon: -68.9118, name: "La Romana" },
+  MDCY: { lat: 19.267, lon: -69.742, name: "Samaná" },
+  MUCU: { lat: 19.9698, lon: -75.8354, name: "Santiago de Cuba" },
+  MUCC: { lat: 21.6165, lon: -81.546, name: "Cayo Largo" },
+  MUHG: { lat: 20.7856, lon: -76.3151, name: "Holguín" },
+  MUSC: { lat: 22.4922, lon: -79.9436, name: "Santa Clara" },
+  MUCM: { lat: 21.4203, lon: -77.8475, name: "Camagüey" },
+  MBJT: { lat: 21.4444, lon: -71.1423, name: "Grand Turk" },
+  MYGF: { lat: 26.5587, lon: -78.6956, name: "Freeport" },
+  MMZH: { lat: 17.6016, lon: -101.4606, name: "Ixtapa-Zihuatanejo" },
+  MMMZ: { lat: 23.1614, lon: -106.266, name: "Mazatlán" },
+  MMAA: { lat: 16.7571, lon: -99.754, name: "Acapulco" },
+  MMCZ: { lat: 20.5224, lon: -86.9256, name: "Cozumel" },
+  MMGL: { lat: 20.5218, lon: -103.3111, name: "Guadalajara" },
+  MMMY: { lat: 25.7785, lon: -100.1068, name: "Monterrey" },
+  KRSW: { lat: 26.5362, lon: -81.7552, name: "Fort Myers" },
+  KPBI: { lat: 26.6832, lon: -80.0956, name: "West Palm Beach" },
+  KPIT: { lat: 40.4915, lon: -80.2329, name: "Pittsburgh" },
+  KCLE: { lat: 41.4117, lon: -81.8498, name: "Cleveland" },
+  KIND: { lat: 39.7173, lon: -86.2944, name: "Indianapolis" },
+  KSTL: { lat: 38.7487, lon: -90.37, name: "St Louis" },
+  KMKE: { lat: 42.9472, lon: -87.8966, name: "Milwaukee" },
+  KBDL: { lat: 41.9389, lon: -72.6832, name: "Hartford Bradley" },
+  KPVD: { lat: 41.724, lon: -71.4283, name: "Providence" },
+  KMHT: { lat: 42.9326, lon: -71.4357, name: "Manchester NH" },
+  KPWM: { lat: 43.6462, lon: -70.3093, name: "Portland ME" },
+  KBTV: { lat: 44.472, lon: -73.1533, name: "Burlington VT" },
+  KSYR: { lat: 43.1112, lon: -76.1063, name: "Syracuse" },
+  KROC: { lat: 43.1189, lon: -77.6724, name: "Rochester NY" },
+  KALB: { lat: 42.7483, lon: -73.8017, name: "Albany" },
+  KMSY: { lat: 29.9934, lon: -90.258, name: "New Orleans" },
+  KSAT: { lat: 29.5337, lon: -98.4698, name: "San Antonio" },
+  KSJC: { lat: 37.3626, lon: -121.9291, name: "San José CA" },
+  KOAK: { lat: 37.7213, lon: -122.2211, name: "Oakland" },
+  KSMF: { lat: 38.6951, lon: -121.5908, name: "Sacramento" },
+  KABQ: { lat: 35.0402, lon: -106.6092, name: "Albuquerque" },
+  KTUS: { lat: 32.1161, lon: -110.941, name: "Tucson" },
+  KOKC: { lat: 35.3931, lon: -97.6007, name: "Oklahoma City" },
+  KOMA: { lat: 41.3032, lon: -95.8941, name: "Omaha" },
+  KBOI: { lat: 43.5644, lon: -116.2228, name: "Boise" },
+  KANC: { lat: 61.1744, lon: -149.9964, name: "Anchorage" },
+  CYTS: { lat: 48.5697, lon: -81.3767, name: "Timmins" },
+  CYQK: { lat: 49.7883, lon: -94.3631, name: "Kenora" },
+  CYBR: { lat: 49.91, lon: -99.9519, name: "Brandon" },
+  CYXH: { lat: 50.0189, lon: -110.721, name: "Medicine Hat" },
+  CYXC: { lat: 49.6108, lon: -115.782, name: "Cranbrook" },
+  CYXJ: { lat: 56.2381, lon: -120.74, name: "Fort St John" },
+  CYQU: { lat: 55.1797, lon: -118.885, name: "Grande Prairie" },
+  CYMM: { lat: 56.6533, lon: -111.222, name: "Fort McMurray" },
+  CYLL: { lat: 53.3092, lon: -110.073, name: "Lloydminster" },
+  CYPR: { lat: 54.2861, lon: -130.445, name: "Prince Rupert" },
+  CYQZ: { lat: 53.0261, lon: -122.51, name: "Quesnel" },
+  CYRB: { lat: 74.7169, lon: -94.9694, name: "Resolute Bay" },
+  CYRT: { lat: 62.8114, lon: -92.1157, name: "Rankin Inlet" },
+  CYVP: { lat: 58.0961, lon: -68.4267, name: "Kuujjuaq" },
   // Added 2026-12-22 so the Year Recap map can place every airport the app
   // already knows how to name — 108 of the 159 in the typeahead had no
   // coordinates, so a leg to Mirabel, Kingston or Sudbury was invisible on it.
@@ -695,11 +768,33 @@ const IATA_TO_ICAO = {
   MBJ:'MKJS', BGI:'TBPB', AUA:'TNCA'
 };
 
+// Every IATA code the app knows, derived from the AIRPORTS list the typeahead
+// already maintains, so the two cannot drift. IATA_TO_ICAO above stays as the
+// explicit override for anything the list gets wrong.
+//
+// Three places used to hold airport knowledge — the typeahead list, the
+// coordinate table and this map — and adding to one left the others behind.
+// Martin flew to Liberia, Costa Rica; LIR resolved to "LIR", matched no
+// coordinate, and the leg vanished from the Recap map. (2026-12-22.)
+let _iataMap = null;
+function _iataIndex() {
+  if (_iataMap) return _iataMap;
+  _iataMap = {};
+  try {
+    if (typeof AIRPORTS !== 'undefined') {
+      AIRPORTS.forEach(function (a) { if (a && a[1] && !_iataMap[a[1]]) _iataMap[a[1]] = a[0]; });
+    }
+  } catch (e) { /* list not loaded yet — the override table still answers */ }
+  return _iataMap;
+}
+
 function iataToIcao(iata) {
   if (!iata) return '';
   const u = iata.toUpperCase().trim();
   if (u.length === 4) return u;  // already ICAO
   if (IATA_TO_ICAO[u]) return IATA_TO_ICAO[u];
+  const fromList = _iataIndex()[u];
+  if (fromList) return fromList;
   // Canadian fallback: prefix with C if 3 letters starting with Y
   if (u.length === 3 && u[0] === 'Y') return 'C' + u;
   return u;  // unknown — leave as-is

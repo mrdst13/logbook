@@ -8,6 +8,34 @@
 //  the matched code (ICAO by default, IATA when that's what you typed).
 // ═══════════════════════════════════════════
 const AIRPORTS = [
+  // Sun and charter network plus the rest of the usual grid, added
+  // 2026-12-22: a leg to Liberia, Costa Rica could not even be named.
+  ['MRLB','LIR','Liberia CR'],['MRPV','SYQ','San José Pavas'],['MPSA','PAC','Panama Albrook'],
+  ['MGGT','GUA','Guatemala City'],['MHLM','SAP','San Pedro Sula'],['MNMG','MGA','Managua'],
+  ['MZBZ','BZE','Belize City'],['TNCA','AUA','Aruba'],['TNCC','CUR','Curaçao'],
+  ['TNCB','BON','Bonaire'],['TNCM','SXM','St Maarten'],['TAPA','ANU','Antigua'],
+  ['TLPC','UVF','St Lucia Hewanorra'],['TTPP','POS','Port of Spain'],['TGPY','GND','Grenada'],
+  ['TKPK','SKB','St Kitts'],['TDPD','DOM','Dominica Douglas'],['MDST','STI','Santiago DR'],
+  ['MDLR','LRM','La Romana'],['MDCY','AZS','Samaná'],['MUCU','SCU','Santiago de Cuba'],
+  ['MUCC','CYO','Cayo Largo'],['MUHG','HOG','Holguín'],['MUSC','SNU','Santa Clara'],
+  ['MUCM','CMW','Camagüey'],['MBJT','GDT','Grand Turk'],['MYGF','FPO','Freeport'],
+  ['MMZH','ZIH','Ixtapa-Zihuatanejo'],['MMMZ','MZT','Mazatlán'],['MMAA','ACA','Acapulco'],
+  ['MMCZ','CZM','Cozumel'],['MMGL','GDL','Guadalajara'],['MMMY','MTY','Monterrey'],
+  ['KRSW','RSW','Fort Myers'],['KPBI','PBI','West Palm Beach'],['KPIT','PIT','Pittsburgh'],
+  ['KCLE','CLE','Cleveland'],['KIND','IND','Indianapolis'],['KSTL','STL','St Louis'],
+  ['KMKE','MKE','Milwaukee'],['KBDL','BDL','Hartford Bradley'],['KPVD','PVD','Providence'],
+  ['KMHT','MHT','Manchester NH'],['KPWM','PWM','Portland ME'],['KBTV','BTV','Burlington VT'],
+  ['KSYR','SYR','Syracuse'],['KROC','ROC','Rochester NY'],['KALB','ALB','Albany'],
+  ['KMSY','MSY','New Orleans'],['KSAT','SAT','San Antonio'],['KSJC','SJC','San José CA'],
+  ['KOAK','OAK','Oakland'],['KSMF','SMF','Sacramento'],['KABQ','ABQ','Albuquerque'],
+  ['KTUS','TUS','Tucson'],['KOKC','OKC','Oklahoma City'],['KOMA','OMA','Omaha'],
+  ['KBOI','BOI','Boise'],['KANC','ANC','Anchorage'],['CYQX','YQX','Gander'],
+  ['CYDF','YDF','Deer Lake'],['CYSJ','YSJ','Saint John NB'],['CYQI','YQI','Yarmouth'],
+  ['CYTS','YTS','Timmins'],['CYQK','YQK','Kenora'],['CYBR','YBR','Brandon'],
+  ['CYXH','YXH','Medicine Hat'],['CYXC','YXC','Cranbrook'],['CYXJ','YXJ','Fort St John'],
+  ['CYQU','YQU','Grande Prairie'],['CYMM','YMM','Fort McMurray'],['CYLL','YLL','Lloydminster'],
+  ['CYPR','YPR','Prince Rupert'],['CYQZ','YQZ','Quesnel'],['CYRB','YRB','Resolute Bay'],
+  ['CYRT','YRT','Rankin Inlet'],['CYVP','YVP','Kuujjuaq'],
   // ── Canada (major + Porter/regional network) ──
   ['CYYZ','YYZ','Toronto Pearson'],['CYTZ','YTZ','Toronto Billy Bishop'],['CYUL','YUL','Montréal-Trudeau'],
   ['CYMX','YMX','Montréal Mirabel'],['CYOW','YOW','Ottawa Macdonald-Cartier'],['CYND','YND','Gatineau'],

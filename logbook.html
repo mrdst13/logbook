@@ -11832,6 +11832,79 @@ const NAVBLUE_AUTO_SYNC_FOCUS_MS   = 15 * 60 * 1000;
 //  cross-country (CAR 401.34) calculations
 // ─────────────────────────────────────────────────────────────────
 const AIRPORT_COORDS = {
+  // Sun and charter network, added 2026-12-22 — see 24-airports.js.
+  MRLB: { lat: 10.5933, lon: -85.5444, name: "Liberia CR" },
+  MRPV: { lat: 9.9571, lon: -84.1399, name: "San José Pavas" },
+  MPSA: { lat: 8.9733, lon: -79.5556, name: "Panama Albrook" },
+  MGGT: { lat: 14.5833, lon: -90.5275, name: "Guatemala City" },
+  MHLM: { lat: 15.4526, lon: -87.9236, name: "San Pedro Sula" },
+  MNMG: { lat: 12.1415, lon: -86.1682, name: "Managua" },
+  MZBZ: { lat: 17.5391, lon: -88.3082, name: "Belize City" },
+  TNCC: { lat: 12.1889, lon: -68.9598, name: "Curaçao" },
+  TNCB: { lat: 12.131, lon: -68.2685, name: "Bonaire" },
+  TNCM: { lat: 18.041, lon: -63.1089, name: "St Maarten" },
+  TAPA: { lat: 17.1367, lon: -61.7927, name: "Antigua" },
+  TLPC: { lat: 13.7332, lon: -60.9526, name: "St Lucia Hewanorra" },
+  TTPP: { lat: 10.5954, lon: -61.3372, name: "Port of Spain" },
+  TGPY: { lat: 12.0042, lon: -61.7862, name: "Grenada" },
+  TKPK: { lat: 17.3111, lon: -62.7187, name: "St Kitts" },
+  TDPD: { lat: 15.547, lon: -61.3, name: "Dominica Douglas" },
+  MDST: { lat: 19.4061, lon: -70.6047, name: "Santiago DR" },
+  MDLR: { lat: 18.4507, lon: -68.9118, name: "La Romana" },
+  MDCY: { lat: 19.267, lon: -69.742, name: "Samaná" },
+  MUCU: { lat: 19.9698, lon: -75.8354, name: "Santiago de Cuba" },
+  MUCC: { lat: 21.6165, lon: -81.546, name: "Cayo Largo" },
+  MUHG: { lat: 20.7856, lon: -76.3151, name: "Holguín" },
+  MUSC: { lat: 22.4922, lon: -79.9436, name: "Santa Clara" },
+  MUCM: { lat: 21.4203, lon: -77.8475, name: "Camagüey" },
+  MBJT: { lat: 21.4444, lon: -71.1423, name: "Grand Turk" },
+  MYGF: { lat: 26.5587, lon: -78.6956, name: "Freeport" },
+  MMZH: { lat: 17.6016, lon: -101.4606, name: "Ixtapa-Zihuatanejo" },
+  MMMZ: { lat: 23.1614, lon: -106.266, name: "Mazatlán" },
+  MMAA: { lat: 16.7571, lon: -99.754, name: "Acapulco" },
+  MMCZ: { lat: 20.5224, lon: -86.9256, name: "Cozumel" },
+  MMGL: { lat: 20.5218, lon: -103.3111, name: "Guadalajara" },
+  MMMY: { lat: 25.7785, lon: -100.1068, name: "Monterrey" },
+  KRSW: { lat: 26.5362, lon: -81.7552, name: "Fort Myers" },
+  KPBI: { lat: 26.6832, lon: -80.0956, name: "West Palm Beach" },
+  KPIT: { lat: 40.4915, lon: -80.2329, name: "Pittsburgh" },
+  KCLE: { lat: 41.4117, lon: -81.8498, name: "Cleveland" },
+  KIND: { lat: 39.7173, lon: -86.2944, name: "Indianapolis" },
+  KSTL: { lat: 38.7487, lon: -90.37, name: "St Louis" },
+  KMKE: { lat: 42.9472, lon: -87.8966, name: "Milwaukee" },
+  KBDL: { lat: 41.9389, lon: -72.6832, name: "Hartford Bradley" },
+  KPVD: { lat: 41.724, lon: -71.4283, name: "Providence" },
+  KMHT: { lat: 42.9326, lon: -71.4357, name: "Manchester NH" },
+  KPWM: { lat: 43.6462, lon: -70.3093, name: "Portland ME" },
+  KBTV: { lat: 44.472, lon: -73.1533, name: "Burlington VT" },
+  KSYR: { lat: 43.1112, lon: -76.1063, name: "Syracuse" },
+  KROC: { lat: 43.1189, lon: -77.6724, name: "Rochester NY" },
+  KALB: { lat: 42.7483, lon: -73.8017, name: "Albany" },
+  KMSY: { lat: 29.9934, lon: -90.258, name: "New Orleans" },
+  KSAT: { lat: 29.5337, lon: -98.4698, name: "San Antonio" },
+  KSJC: { lat: 37.3626, lon: -121.9291, name: "San José CA" },
+  KOAK: { lat: 37.7213, lon: -122.2211, name: "Oakland" },
+  KSMF: { lat: 38.6951, lon: -121.5908, name: "Sacramento" },
+  KABQ: { lat: 35.0402, lon: -106.6092, name: "Albuquerque" },
+  KTUS: { lat: 32.1161, lon: -110.941, name: "Tucson" },
+  KOKC: { lat: 35.3931, lon: -97.6007, name: "Oklahoma City" },
+  KOMA: { lat: 41.3032, lon: -95.8941, name: "Omaha" },
+  KBOI: { lat: 43.5644, lon: -116.2228, name: "Boise" },
+  KANC: { lat: 61.1744, lon: -149.9964, name: "Anchorage" },
+  CYTS: { lat: 48.5697, lon: -81.3767, name: "Timmins" },
+  CYQK: { lat: 49.7883, lon: -94.3631, name: "Kenora" },
+  CYBR: { lat: 49.91, lon: -99.9519, name: "Brandon" },
+  CYXH: { lat: 50.0189, lon: -110.721, name: "Medicine Hat" },
+  CYXC: { lat: 49.6108, lon: -115.782, name: "Cranbrook" },
+  CYXJ: { lat: 56.2381, lon: -120.74, name: "Fort St John" },
+  CYQU: { lat: 55.1797, lon: -118.885, name: "Grande Prairie" },
+  CYMM: { lat: 56.6533, lon: -111.222, name: "Fort McMurray" },
+  CYLL: { lat: 53.3092, lon: -110.073, name: "Lloydminster" },
+  CYPR: { lat: 54.2861, lon: -130.445, name: "Prince Rupert" },
+  CYQZ: { lat: 53.0261, lon: -122.51, name: "Quesnel" },
+  CYRB: { lat: 74.7169, lon: -94.9694, name: "Resolute Bay" },
+  CYRT: { lat: 62.8114, lon: -92.1157, name: "Rankin Inlet" },
+  CYVP: { lat: 58.0961, lon: -68.4267, name: "Kuujjuaq" },
   // Added 2026-12-22 so the Year Recap map can place every airport the app
   // already knows how to name — 108 of the 159 in the typeahead had no
   // coordinates, so a leg to Mirabel, Kingston or Sudbury was invisible on it.
@@ -12206,11 +12279,33 @@ const IATA_TO_ICAO = {
   MBJ:'MKJS', BGI:'TBPB', AUA:'TNCA'
 };
 
+// Every IATA code the app knows, derived from the AIRPORTS list the typeahead
+// already maintains, so the two cannot drift. IATA_TO_ICAO above stays as the
+// explicit override for anything the list gets wrong.
+//
+// Three places used to hold airport knowledge — the typeahead list, the
+// coordinate table and this map — and adding to one left the others behind.
+// Martin flew to Liberia, Costa Rica; LIR resolved to "LIR", matched no
+// coordinate, and the leg vanished from the Recap map. (2026-12-22.)
+let _iataMap = null;
+function _iataIndex() {
+  if (_iataMap) return _iataMap;
+  _iataMap = {};
+  try {
+    if (typeof AIRPORTS !== 'undefined') {
+      AIRPORTS.forEach(function (a) { if (a && a[1] && !_iataMap[a[1]]) _iataMap[a[1]] = a[0]; });
+    }
+  } catch (e) { /* list not loaded yet — the override table still answers */ }
+  return _iataMap;
+}
+
 function iataToIcao(iata) {
   if (!iata) return '';
   const u = iata.toUpperCase().trim();
   if (u.length === 4) return u;  // already ICAO
   if (IATA_TO_ICAO[u]) return IATA_TO_ICAO[u];
+  const fromList = _iataIndex()[u];
+  if (fromList) return fromList;
   // Canadian fallback: prefix with C if 3 letters starting with Y
   if (u.length === 3 && u[0] === 'Y') return 'C' + u;
   return u;  // unknown — leave as-is
@@ -25476,6 +25571,34 @@ function renderLicenceTracker() {
 //  the matched code (ICAO by default, IATA when that's what you typed).
 // ═══════════════════════════════════════════
 const AIRPORTS = [
+  // Sun and charter network plus the rest of the usual grid, added
+  // 2026-12-22: a leg to Liberia, Costa Rica could not even be named.
+  ['MRLB','LIR','Liberia CR'],['MRPV','SYQ','San José Pavas'],['MPSA','PAC','Panama Albrook'],
+  ['MGGT','GUA','Guatemala City'],['MHLM','SAP','San Pedro Sula'],['MNMG','MGA','Managua'],
+  ['MZBZ','BZE','Belize City'],['TNCA','AUA','Aruba'],['TNCC','CUR','Curaçao'],
+  ['TNCB','BON','Bonaire'],['TNCM','SXM','St Maarten'],['TAPA','ANU','Antigua'],
+  ['TLPC','UVF','St Lucia Hewanorra'],['TTPP','POS','Port of Spain'],['TGPY','GND','Grenada'],
+  ['TKPK','SKB','St Kitts'],['TDPD','DOM','Dominica Douglas'],['MDST','STI','Santiago DR'],
+  ['MDLR','LRM','La Romana'],['MDCY','AZS','Samaná'],['MUCU','SCU','Santiago de Cuba'],
+  ['MUCC','CYO','Cayo Largo'],['MUHG','HOG','Holguín'],['MUSC','SNU','Santa Clara'],
+  ['MUCM','CMW','Camagüey'],['MBJT','GDT','Grand Turk'],['MYGF','FPO','Freeport'],
+  ['MMZH','ZIH','Ixtapa-Zihuatanejo'],['MMMZ','MZT','Mazatlán'],['MMAA','ACA','Acapulco'],
+  ['MMCZ','CZM','Cozumel'],['MMGL','GDL','Guadalajara'],['MMMY','MTY','Monterrey'],
+  ['KRSW','RSW','Fort Myers'],['KPBI','PBI','West Palm Beach'],['KPIT','PIT','Pittsburgh'],
+  ['KCLE','CLE','Cleveland'],['KIND','IND','Indianapolis'],['KSTL','STL','St Louis'],
+  ['KMKE','MKE','Milwaukee'],['KBDL','BDL','Hartford Bradley'],['KPVD','PVD','Providence'],
+  ['KMHT','MHT','Manchester NH'],['KPWM','PWM','Portland ME'],['KBTV','BTV','Burlington VT'],
+  ['KSYR','SYR','Syracuse'],['KROC','ROC','Rochester NY'],['KALB','ALB','Albany'],
+  ['KMSY','MSY','New Orleans'],['KSAT','SAT','San Antonio'],['KSJC','SJC','San José CA'],
+  ['KOAK','OAK','Oakland'],['KSMF','SMF','Sacramento'],['KABQ','ABQ','Albuquerque'],
+  ['KTUS','TUS','Tucson'],['KOKC','OKC','Oklahoma City'],['KOMA','OMA','Omaha'],
+  ['KBOI','BOI','Boise'],['KANC','ANC','Anchorage'],['CYQX','YQX','Gander'],
+  ['CYDF','YDF','Deer Lake'],['CYSJ','YSJ','Saint John NB'],['CYQI','YQI','Yarmouth'],
+  ['CYTS','YTS','Timmins'],['CYQK','YQK','Kenora'],['CYBR','YBR','Brandon'],
+  ['CYXH','YXH','Medicine Hat'],['CYXC','YXC','Cranbrook'],['CYXJ','YXJ','Fort St John'],
+  ['CYQU','YQU','Grande Prairie'],['CYMM','YMM','Fort McMurray'],['CYLL','YLL','Lloydminster'],
+  ['CYPR','YPR','Prince Rupert'],['CYQZ','YQZ','Quesnel'],['CYRB','YRB','Resolute Bay'],
+  ['CYRT','YRT','Rankin Inlet'],['CYVP','YVP','Kuujjuaq'],
   // ── Canada (major + Porter/regional network) ──
   ['CYYZ','YYZ','Toronto Pearson'],['CYTZ','YTZ','Toronto Billy Bishop'],['CYUL','YUL','Montréal-Trudeau'],
   ['CYMX','YMX','Montréal Mirabel'],['CYOW','YOW','Ottawa Macdonald-Cartier'],['CYND','YND','Gatineau'],
@@ -30489,6 +30612,44 @@ function recapCoastPaths(proj, w, h) {
   return out.filter(r => r.length > 1);
 }
 
+// Where a code can sit next to its dot.
+//
+// The first version offered one position — to the right — and dropped the
+// label when that overlapped something already drawn. In a hub network that
+// silently hid half the names: Martin, 2026-12-22, "pourquoi certrain aeroport
+// on voit pas le nom". Eight positions are tried in order of preference, so a
+// code is only dropped when the dot is genuinely boxed in.
+//
+// `taken` accumulates the boxes already used. Returns {x, y, anchor} or null.
+function recapPlaceLabel(q, r, textW, textH, taken, frameW, frameH) {
+  const gap = r + 6;
+  const half = textH / 2;
+  const cands = [
+    { dx:  gap,        dy: half - 1,  anchor: 'start' },
+    { dx: -gap,        dy: half - 1,  anchor: 'end'   },
+    { dx:  0,          dy: -gap - 1,  anchor: 'middle' },
+    { dx:  0,          dy:  gap + textH - 2, anchor: 'middle' },
+    { dx:  gap * 0.75, dy: -gap * 0.75, anchor: 'start' },
+    { dx: -gap * 0.75, dy: -gap * 0.75, anchor: 'end'   },
+    { dx:  gap * 0.75, dy:  gap * 0.9 + half, anchor: 'start' },
+    { dx: -gap * 0.75, dy:  gap * 0.9 + half, anchor: 'end'   },
+  ];
+  for (const c of cands) {
+    const x = q.x + c.dx, y = q.y + c.dy;
+    const x1 = c.anchor === 'start' ? x : c.anchor === 'end' ? x - textW : x - textW / 2;
+    const box = { x1: x1 - 3, y1: y - textH, x2: x1 + textW + 3, y2: y + 4 };
+    if (box.x1 < 2 || box.x2 > frameW - 2 || box.y1 < 2 || box.y2 > frameH - 2) continue;
+    let clash = false;
+    for (const b of taken) {
+      if (box.x1 < b.x2 && box.x2 > b.x1 && box.y1 < b.y2 && box.y2 > b.y1) { clash = true; break; }
+    }
+    if (clash) continue;
+    taken.push(box);
+    return { x: x, y: y, anchor: c.anchor };
+  }
+  return null;
+}
+
 function recapMapSVG(net, opts) {
   const o = opts || {};
   const w = o.width || 920, pad = o.pad || 46;
@@ -30498,7 +30659,7 @@ function recapMapSVG(net, opts) {
   // margin rather than stretching anything, and leaves room for the coast
   // above and below a network that happens to sit in one latitude band.
   const h = o.height || Math.round(Math.max(300, Math.min(560, (w - pad * 2) * Math.max(0.52, recapAspect(net && net.points)) + pad * 2)));
-  const label = o.labelCount == null ? 16 : o.labelCount;   // collision skipping thins them
+  const label = o.labelCount == null ? 30 : o.labelCount;   // collision skipping thins them
   if (!net || !net.points.length) return '';
   const proj = _recapProject(net.points, w, h, pad);
   const maxLeg = net.legs.reduce((m, l) => Math.max(m, l.n), 1);
@@ -30521,28 +30682,16 @@ function recapMapSVG(net, opts) {
     return `<path d="${path}" fill="none" stroke="var(--accent)" stroke-width="${sw}" stroke-opacity="${op}" stroke-linecap="round" stroke-linejoin="round"/>`;
   }).join('');
 
-  // Labels are placed busiest-first and skipped where one would land on a
-  // label already drawn. In a hub network the east end is a knot of airports a
-  // few pixels apart, and stacked codes are less readable than fewer codes.
+  // Busiest first, so the airports that matter most keep the best positions.
   const taken = [];
-  const fits = (x, y, wid) => {
-    const box = { x1: x - 2, y1: y - 9, x2: x + wid + 2, y2: y + 5 };
-    for (const b of taken) {
-      if (box.x1 < b.x2 && box.x2 > b.x1 && box.y1 < b.y2 && box.y2 > b.y1) return false;
-    }
-    taken.push(box);
-    return true;
-  };
   const dots = net.points.map((p, i) => {
     const q = proj(p.lat, p.lon);
     const r = (2.4 + (p.visits / maxVis) * 4.2).toFixed(1);
     let lab = '';
     if (i < label) {
-      const lw = p.icao.length * 6.8;
-      const flip = (q.x + (+r) + 5 + lw) > (w - 8);
-      const lx = flip ? (q.x - (+r) - 5 - lw) : (q.x + (+r) + 5), ly = q.y + 3.5;
-      if (fits(lx, ly, lw)) {
-        lab = `<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" font-family="var(--font-mono)" font-size="11" font-weight="600" fill="var(--text)" paint-order="stroke" stroke="var(--bg-surface)" stroke-width="3">${esc(p.icao)}</text>`;
+      const place = recapPlaceLabel(q, +r, p.icao.length * 6.6, 11, taken, w, h);
+      if (place) {
+        lab = `<text x="${place.x.toFixed(1)}" y="${place.y.toFixed(1)}" text-anchor="${place.anchor}" font-family="var(--font-mono)" font-size="11" font-weight="600" fill="var(--text)" paint-order="stroke" stroke="var(--bg-surface)" stroke-width="3">${esc(p.icao)}</text>`;
       }
     }
     return `<circle cx="${q.x.toFixed(1)}" cy="${q.y.toFixed(1)}" r="${r}" fill="var(--accent)" fill-opacity="0.92"/><circle cx="${q.x.toFixed(1)}" cy="${q.y.toFixed(1)}" r="${(+r + 2.6).toFixed(1)}" fill="var(--accent)" fill-opacity="0.14"/>${lab}`;
@@ -30669,8 +30818,7 @@ function _rcDrawMap(ctx, net, x, y, w, h) {
     ctx.stroke();
   });
 
-  // Busiest first, and a code is skipped where it would land on one already
-  // drawn — on the card as on screen, fewer legible codes beat a knot of them.
+  // Busiest first, trying each position around the dot before giving up.
   const taken = [];
   ctx.font = '600 23px "JetBrains Mono", ui-monospace, monospace';
   net.points.forEach((p, i) => {
@@ -30680,22 +30828,13 @@ function _rcDrawMap(ctx, net, x, y, w, h) {
     ctx.beginPath(); ctx.arc(q.x, q.y, r + 7, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#9fd4ff';
     ctx.beginPath(); ctx.arc(q.x, q.y, r, 0, Math.PI * 2); ctx.fill();
-    if (i >= 14) return;
-    const wid = ctx.measureText(p.icao).width;
-    // Past the right edge the code would be cut in half, so it flips to the
-    // other side of its dot rather than bleeding off the card.
-    const flip = (q.x + r + 10 + wid) > (w - 24);
-    const lx = flip ? (q.x - r - 10 - wid) : (q.x + r + 10), ly = q.y + 8;
-    const box = { x1: lx - 4, y1: ly - 20, x2: lx + wid + 4, y2: ly + 8 };
-    let clash = false;
-    for (const b of taken) {
-      if (box.x1 < b.x2 && box.x2 > b.x1 && box.y1 < b.y2 && box.y2 > b.y1) { clash = true; break; }
-    }
-    if (clash) return;
-    taken.push(box);
+    if (i >= 24) return;
+    const place = recapPlaceLabel(q, r, ctx.measureText(p.icao).width, 23, taken, w, h);
+    if (!place) return;
     ctx.fillStyle = 'rgba(233,242,255,0.95)';
+    ctx.textAlign = place.anchor === 'middle' ? 'center' : place.anchor === 'end' ? 'right' : 'left';
+    ctx.fillText(p.icao, place.x, place.y);
     ctx.textAlign = 'left';
-    ctx.fillText(p.icao, lx, ly);
   });
   ctx.restore();
 }
@@ -30782,12 +30921,21 @@ function buildRecapCard(year, yearFlights, allFlights) {
     ctx.font = '600 22px "JetBrains Mono", ui-monospace, monospace';
     ctx.fillStyle = 'rgba(159,212,255,0.6)';
     ctx.fillText(String(i + 1), cx + 22, cy + 42);
-    ctx.font = '700 42px "JetBrains Mono", ui-monospace, monospace';
+    ctx.font = '700 38px "JetBrains Mono", ui-monospace, monospace';
     ctx.fillStyle = '#ffffff';
-    ctx.fillText(p.icao, cx + 22, cy + 90);
-    ctx.font = '500 21px "Hanken Grotesk", system-ui, sans-serif';
-    ctx.fillStyle = 'rgba(200,220,245,0.66)';
-    ctx.fillText(p.visits + (fr ? (p.visits === 1 ? ' atterrissage' : ' atterrissages') : (p.visits === 1 ? ' landing' : ' landings')), cx + 22, cy + 118);
+    ctx.fillText(p.icao, cx + 22, cy + 80);
+    // The place, not just the code: what he actually remembers about a year is
+    // Liberia, not MRLB. Trimmed to the cell rather than spilling out of it.
+    if (p.name) {
+      ctx.font = '500 20px "Hanken Grotesk", system-ui, sans-serif';
+      ctx.fillStyle = 'rgba(214,230,250,0.8)';
+      let nm = p.name;
+      while (nm.length > 4 && ctx.measureText(nm).width > cw - 44) nm = nm.slice(0, -1);
+      ctx.fillText(nm === p.name ? nm : nm.trim() + String.fromCharCode(8230), cx + 22, cy + 104);
+    }
+    ctx.font = '500 19px "Hanken Grotesk", system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(200,220,245,0.6)';
+    ctx.fillText(p.visits + (fr ? (p.visits === 1 ? ' atterrissage' : ' atterrissages') : (p.visits === 1 ? ' landing' : ' landings')), cx + 22, cy + 124);
   });
 
   // Two facts that the reference never shows, and only when real
@@ -30881,7 +31029,7 @@ function coastlineLines() {
 // INIT
 // ═══════════════════════════════════════════
 // Build version stamp — bump every push so user can verify fresh load
-const BUILD_VERSION = '2026-12-22-e9ed31c';
+const BUILD_VERSION = '2026-12-23-ee7552f';
 
 // ─── Self-update on launch ──────────────────────────────────────────
 // There is NO service worker, so a device that cached an old logbook.html

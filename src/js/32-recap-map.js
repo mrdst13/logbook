@@ -219,6 +219,44 @@ function recapCoastPaths(proj, w, h) {
   return out.filter(r => r.length > 1);
 }
 
+// Where a code can sit next to its dot.
+//
+// The first version offered one position — to the right — and dropped the
+// label when that overlapped something already drawn. In a hub network that
+// silently hid half the names: Martin, 2026-12-22, "pourquoi certrain aeroport
+// on voit pas le nom". Eight positions are tried in order of preference, so a
+// code is only dropped when the dot is genuinely boxed in.
+//
+// `taken` accumulates the boxes already used. Returns {x, y, anchor} or null.
+function recapPlaceLabel(q, r, textW, textH, taken, frameW, frameH) {
+  const gap = r + 6;
+  const half = textH / 2;
+  const cands = [
+    { dx:  gap,        dy: half - 1,  anchor: 'start' },
+    { dx: -gap,        dy: half - 1,  anchor: 'end'   },
+    { dx:  0,          dy: -gap - 1,  anchor: 'middle' },
+    { dx:  0,          dy:  gap + textH - 2, anchor: 'middle' },
+    { dx:  gap * 0.75, dy: -gap * 0.75, anchor: 'start' },
+    { dx: -gap * 0.75, dy: -gap * 0.75, anchor: 'end'   },
+    { dx:  gap * 0.75, dy:  gap * 0.9 + half, anchor: 'start' },
+    { dx: -gap * 0.75, dy:  gap * 0.9 + half, anchor: 'end'   },
+  ];
+  for (const c of cands) {
+    const x = q.x + c.dx, y = q.y + c.dy;
+    const x1 = c.anchor === 'start' ? x : c.anchor === 'end' ? x - textW : x - textW / 2;
+    const box = { x1: x1 - 3, y1: y - textH, x2: x1 + textW + 3, y2: y + 4 };
+    if (box.x1 < 2 || box.x2 > frameW - 2 || box.y1 < 2 || box.y2 > frameH - 2) continue;
+    let clash = false;
+    for (const b of taken) {
+      if (box.x1 < b.x2 && box.x2 > b.x1 && box.y1 < b.y2 && box.y2 > b.y1) { clash = true; break; }
+    }
+    if (clash) continue;
+    taken.push(box);
+    return { x: x, y: y, anchor: c.anchor };
+  }
+  return null;
+}
+
 function recapMapSVG(net, opts) {
   const o = opts || {};
   const w = o.width || 920, pad = o.pad || 46;
@@ -228,7 +266,7 @@ function recapMapSVG(net, opts) {
   // margin rather than stretching anything, and leaves room for the coast
   // above and below a network that happens to sit in one latitude band.
   const h = o.height || Math.round(Math.max(300, Math.min(560, (w - pad * 2) * Math.max(0.52, recapAspect(net && net.points)) + pad * 2)));
-  const label = o.labelCount == null ? 16 : o.labelCount;   // collision skipping thins them
+  const label = o.labelCount == null ? 30 : o.labelCount;   // collision skipping thins them
   if (!net || !net.points.length) return '';
   const proj = _recapProject(net.points, w, h, pad);
   const maxLeg = net.legs.reduce((m, l) => Math.max(m, l.n), 1);
@@ -251,28 +289,16 @@ function recapMapSVG(net, opts) {
     return `<path d="${path}" fill="none" stroke="var(--accent)" stroke-width="${sw}" stroke-opacity="${op}" stroke-linecap="round" stroke-linejoin="round"/>`;
   }).join('');
 
-  // Labels are placed busiest-first and skipped where one would land on a
-  // label already drawn. In a hub network the east end is a knot of airports a
-  // few pixels apart, and stacked codes are less readable than fewer codes.
+  // Busiest first, so the airports that matter most keep the best positions.
   const taken = [];
-  const fits = (x, y, wid) => {
-    const box = { x1: x - 2, y1: y - 9, x2: x + wid + 2, y2: y + 5 };
-    for (const b of taken) {
-      if (box.x1 < b.x2 && box.x2 > b.x1 && box.y1 < b.y2 && box.y2 > b.y1) return false;
-    }
-    taken.push(box);
-    return true;
-  };
   const dots = net.points.map((p, i) => {
     const q = proj(p.lat, p.lon);
     const r = (2.4 + (p.visits / maxVis) * 4.2).toFixed(1);
     let lab = '';
     if (i < label) {
-      const lw = p.icao.length * 6.8;
-      const flip = (q.x + (+r) + 5 + lw) > (w - 8);
-      const lx = flip ? (q.x - (+r) - 5 - lw) : (q.x + (+r) + 5), ly = q.y + 3.5;
-      if (fits(lx, ly, lw)) {
-        lab = `<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" font-family="var(--font-mono)" font-size="11" font-weight="600" fill="var(--text)" paint-order="stroke" stroke="var(--bg-surface)" stroke-width="3">${esc(p.icao)}</text>`;
+      const place = recapPlaceLabel(q, +r, p.icao.length * 6.6, 11, taken, w, h);
+      if (place) {
+        lab = `<text x="${place.x.toFixed(1)}" y="${place.y.toFixed(1)}" text-anchor="${place.anchor}" font-family="var(--font-mono)" font-size="11" font-weight="600" fill="var(--text)" paint-order="stroke" stroke="var(--bg-surface)" stroke-width="3">${esc(p.icao)}</text>`;
       }
     }
     return `<circle cx="${q.x.toFixed(1)}" cy="${q.y.toFixed(1)}" r="${r}" fill="var(--accent)" fill-opacity="0.92"/><circle cx="${q.x.toFixed(1)}" cy="${q.y.toFixed(1)}" r="${(+r + 2.6).toFixed(1)}" fill="var(--accent)" fill-opacity="0.14"/>${lab}`;
@@ -399,8 +425,7 @@ function _rcDrawMap(ctx, net, x, y, w, h) {
     ctx.stroke();
   });
 
-  // Busiest first, and a code is skipped where it would land on one already
-  // drawn — on the card as on screen, fewer legible codes beat a knot of them.
+  // Busiest first, trying each position around the dot before giving up.
   const taken = [];
   ctx.font = '600 23px "JetBrains Mono", ui-monospace, monospace';
   net.points.forEach((p, i) => {
@@ -410,22 +435,13 @@ function _rcDrawMap(ctx, net, x, y, w, h) {
     ctx.beginPath(); ctx.arc(q.x, q.y, r + 7, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#9fd4ff';
     ctx.beginPath(); ctx.arc(q.x, q.y, r, 0, Math.PI * 2); ctx.fill();
-    if (i >= 14) return;
-    const wid = ctx.measureText(p.icao).width;
-    // Past the right edge the code would be cut in half, so it flips to the
-    // other side of its dot rather than bleeding off the card.
-    const flip = (q.x + r + 10 + wid) > (w - 24);
-    const lx = flip ? (q.x - r - 10 - wid) : (q.x + r + 10), ly = q.y + 8;
-    const box = { x1: lx - 4, y1: ly - 20, x2: lx + wid + 4, y2: ly + 8 };
-    let clash = false;
-    for (const b of taken) {
-      if (box.x1 < b.x2 && box.x2 > b.x1 && box.y1 < b.y2 && box.y2 > b.y1) { clash = true; break; }
-    }
-    if (clash) return;
-    taken.push(box);
+    if (i >= 24) return;
+    const place = recapPlaceLabel(q, r, ctx.measureText(p.icao).width, 23, taken, w, h);
+    if (!place) return;
     ctx.fillStyle = 'rgba(233,242,255,0.95)';
+    ctx.textAlign = place.anchor === 'middle' ? 'center' : place.anchor === 'end' ? 'right' : 'left';
+    ctx.fillText(p.icao, place.x, place.y);
     ctx.textAlign = 'left';
-    ctx.fillText(p.icao, lx, ly);
   });
   ctx.restore();
 }
@@ -512,12 +528,21 @@ function buildRecapCard(year, yearFlights, allFlights) {
     ctx.font = '600 22px "JetBrains Mono", ui-monospace, monospace';
     ctx.fillStyle = 'rgba(159,212,255,0.6)';
     ctx.fillText(String(i + 1), cx + 22, cy + 42);
-    ctx.font = '700 42px "JetBrains Mono", ui-monospace, monospace';
+    ctx.font = '700 38px "JetBrains Mono", ui-monospace, monospace';
     ctx.fillStyle = '#ffffff';
-    ctx.fillText(p.icao, cx + 22, cy + 90);
-    ctx.font = '500 21px "Hanken Grotesk", system-ui, sans-serif';
-    ctx.fillStyle = 'rgba(200,220,245,0.66)';
-    ctx.fillText(p.visits + (fr ? (p.visits === 1 ? ' atterrissage' : ' atterrissages') : (p.visits === 1 ? ' landing' : ' landings')), cx + 22, cy + 118);
+    ctx.fillText(p.icao, cx + 22, cy + 80);
+    // The place, not just the code: what he actually remembers about a year is
+    // Liberia, not MRLB. Trimmed to the cell rather than spilling out of it.
+    if (p.name) {
+      ctx.font = '500 20px "Hanken Grotesk", system-ui, sans-serif';
+      ctx.fillStyle = 'rgba(214,230,250,0.8)';
+      let nm = p.name;
+      while (nm.length > 4 && ctx.measureText(nm).width > cw - 44) nm = nm.slice(0, -1);
+      ctx.fillText(nm === p.name ? nm : nm.trim() + String.fromCharCode(8230), cx + 22, cy + 104);
+    }
+    ctx.font = '500 19px "Hanken Grotesk", system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(200,220,245,0.6)';
+    ctx.fillText(p.visits + (fr ? (p.visits === 1 ? ' atterrissage' : ' atterrissages') : (p.visits === 1 ? ' landing' : ' landings')), cx + 22, cy + 124);
   });
 
   // Two facts that the reference never shows, and only when real
