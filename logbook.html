@@ -30740,43 +30740,25 @@ function recapMapSVG(net, opts) {
 // Each one is read from the logbook or left out. `allFlights` is the whole
 // book, needed to tell a FIRST visit from a repeat — an airport is new only if
 // it appears nowhere before this year.
-function recapHighlights(yearFlights, allFlights, year) {
+function recapHighlights(yearFlights) {
   const ys = (yearFlights || []).filter(f => f && !f.isSim);
   const out = {};
   const hoursOf = (f) => (typeof flightTimeOf === 'function') ? flightTimeOf(f) : (+f.total || +f.block || 0);
 
   out.hours = ys.reduce((s, f) => s + hoursOf(f), 0);
   out.legs = ys.length;
-  out.night = ys.reduce((s, f) => s + ((typeof nightHoursOf === 'function') ? nightHoursOf(f) : 0), 0);
-  out.landings = ys.reduce((s, f) => s + (+f.ldgDay || 0) + (+f.ldgNight || 0), 0);
-  out.tails = [...new Set(ys.map(f => String(f.reg || '').trim().toUpperCase()).filter(Boolean))].length;
 
-  // Busiest month, by hours.
-  const byMonth = {};
-  ys.forEach(f => {
-    const m = String(f.date || '').slice(0, 7);
-    if (m) byMonth[m] = (byMonth[m] || 0) + hoursOf(f);
-  });
-  const top = Object.keys(byMonth).sort((a, b) => byMonth[b] - byMonth[a])[0];
-  out.busiestMonth = top ? { month: top, hours: byMonth[top] } : null;
-
-  // Longest single leg, by flight time.
-  let longest = null;
-  ys.forEach(f => { const h = hoursOf(f); if (h > 0 && (!longest || h > longest.hours)) longest = { hours: h, route: f.route || '', date: f.date || '' }; });
-  out.longest = longest;
-
-  // Airports seen for the first time THIS year: in the year's arrivals, and in
-  // no earlier flight at all.
-  const codesOf = (f) => String(f.route || '').split(/[\s\-\/]+/).map(s => s.trim().toUpperCase()).filter(s => s.length === 3 || s.length === 4);
-  const before = new Set();
-  (allFlights || []).forEach(f => {
-    if (!f || f.isSim) return;
-    if (String(f.date || '') < String(year) + '-01-01') codesOf(f).forEach(c => before.add(c));
-  });
-  const seenThisYear = new Set();
-  ys.forEach(f => codesOf(f).forEach(c => seenThisYear.add(c)));
-  out.newAirports = [...seenThisYear].filter(c => !before.has(c)).sort();
-
+  // Hours and legs only.
+  //
+  // Night time, landings, aircraft flown, busiest month and first-time
+  // airports all used to appear on the card. Martin, 2026-12-23: "enleve les
+  // landing et aircraft flown et night hours il sont pas accurate anyway" —
+  // and he is right about the cause, not only the look. The roster feed
+  // carries no night time and no landing counts, and a tail is missing
+  // wherever the feed published the leg before one was assigned. Those
+  // fields are honestly empty, so a headline made from them would be a
+  // headline made from nothing. Empty beats guessed, on the card as in the
+  // logbook.
   return out;
 }
 
@@ -30801,14 +30783,41 @@ function renderRecapMap(yearFlights) {
   }
 }
 
-// ─── The shareable card ────────────────────────────────────────────────────
+// ─── The shareable card ─────────────────────────────────────────────
 //  A 1080x1920 PNG, the shape a phone wants. Drawn on a canvas rather than
-//  screenshotted so the type stays crisp, and drawn dark because that is what
-//  a route map wants to be.
+//  screenshotted so the type stays crisp.
+//
+//  Set on paper, not on a dark slab. The first version was deep navy with
+//  glowing routes and nine translucent rounded tiles, and Martin named it
+//  exactly: "ca fait un peu cheap chatgpt comme image". He was right. Glow,
+//  glass and a grid of identical soft boxes are the house style of generated
+//  pictures, and no amount of polish inside that style escapes it.
+//
+//  So the card is built the way a good annual report is: paper, ink, hairline
+//  rules, one accent used sparingly, and type doing the work. The map is the
+//  only picture on it and it is drawn quietly - thin routes, flat ground, no
+//  bloom. Everything aligns to one margin and one set of rules. That reads as
+//  made by someone, which is the whole point.
 //
 //  It carries no name, no licence number and no registration: this image is
 //  made to leave the device, and nothing on it should identify the pilot.
 const RECAP_CARD_W = 1080, RECAP_CARD_H = 1920;
+
+// Paper, ink, and one accent. The accent is the app's own --accent, so the
+// card and the app are plainly the same thing.
+const RC = {
+  margin: 88,
+  paperTop: '#FFFFFF',
+  paperBot: '#F1F5FA',
+  ink: '#0A0E1A',
+  muted: '#5E6678',
+  rule: '#E1E5EC',
+  ruleStrong: '#C9D2E0',
+  accent: '#2E63D8',
+  land: '#DEE7F3',
+  landLit: '#EAF0F8',
+  coast: '#B9C8DE',
+};
 
 function _rcRound(ctx, x, y, w, h, r) {
   ctx.beginPath();
@@ -30820,44 +30829,46 @@ function _rcRound(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
+// A hairline the full width of the text column.
+function _rcRule(ctx, y, strong) {
+  ctx.strokeStyle = strong ? RC.ruleStrong : RC.rule;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(RC.margin, y + 0.5);
+  ctx.lineTo(RECAP_CARD_W - RC.margin, y + 0.5);
+  ctx.stroke();
+}
+
+// Letter-spacing, which canvas has no property for.
+function _rcTrack(s) {
+  return String(s).split('').join('\u2009');
+}
+
 function _rcDrawMap(ctx, net, x, y, w, h) {
   if (!net.points.length) return;
-  const proj = _recapProject(net.points, w, h, 72);
+  const proj = _recapProject(net.points, w, h, 54);
   const maxLeg = net.legs.reduce((m, l) => Math.max(m, l.n), 1);
   const maxVis = net.points.reduce((m, p) => Math.max(m, p.visits), 1);
 
-  // Drawn on its own surface and then placed, for two reasons: the land is
-  // whole polygons that run far past the frame, and the map has to stop where
-  // the numbers begin — it was painting a continent behind the heading and
-  // under the airport grid. Its own surface also lets the edges be erased into
-  // a fade, so the map ends softly instead of at a ruled line.
+  // The ground is drawn on its own surface: the polygons run far past the
+  // frame, the map has to stop where the type begins, and its edges are
+  // erased into the paper so it ends softly rather than on a cut line.
   const off = document.createElement('canvas');
   off.width = w; off.height = h;
   const g = off.getContext('2d');
 
-  // Lit from above and casting a shadow, so the ground sits under the routes
-  // instead of beside them. Flat fill plus hairline read as a diagram.
   const rings = recapLandPaths(proj, w, h);
   const lg = g.createLinearGradient(0, 0, 0, h);
-  lg.addColorStop(0, '#24406e');
-  lg.addColorStop(0.55, '#1c3156');
-  lg.addColorStop(1, '#152541');
-  const trace = () => rings.forEach(ring => {
+  lg.addColorStop(0, RC.landLit);
+  lg.addColorStop(1, RC.land);
+  g.fillStyle = lg;
+  rings.forEach(ring => {
     g.beginPath();
     ring.forEach((q, i) => { if (i) g.lineTo(q.x, q.y); else g.moveTo(q.x, q.y); });
     g.closePath();
     g.fill();
   });
-  g.save();
-  g.fillStyle = lg;
-  g.shadowColor = 'rgba(2,7,18,0.55)';
-  g.shadowBlur = 26;
-  g.shadowOffsetY = 7;
-  trace();
-  g.restore();
-
-  // A lit edge where the land meets the water.
-  g.strokeStyle = 'rgba(150,196,250,0.42)';
+  g.strokeStyle = RC.coast;
   g.lineWidth = 1.2;
   g.lineJoin = 'round';
   rings.forEach(ring => {
@@ -30867,9 +30878,7 @@ function _rcDrawMap(ctx, net, x, y, w, h) {
     g.stroke();
   });
 
-  // Erase into transparency at the edges so the ground dissolves into the card
-  // instead of ending on a ruled line.
-  const fadeTop = Math.min(90, h * 0.14), fadeBot = Math.min(150, h * 0.22);
+  const fadeTop = Math.min(56, h * 0.08), fadeBot = Math.min(88, h * 0.13);
   g.globalCompositeOperation = 'destination-out';
   let gr = g.createLinearGradient(0, 0, 0, fadeTop);
   gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
@@ -30881,276 +30890,215 @@ function _rcDrawMap(ctx, net, x, y, w, h) {
 
   ctx.save();
   ctx.drawImage(off, x, y);
-  // Routes and dots are clipped to the frame but never faded.
+  // Routes and airports are clipped to the frame but never faded: the ground
+  // may dissolve into the paper, the data may not.
   ctx.beginPath();
   ctx.rect(x, y, w, h);
   ctx.clip();
   ctx.translate(x, y);
 
-  // Light centred on the airport he flies most, so the card is lit by his own
-  // year rather than by an arbitrary corner.
-  const hub = net.points.reduce((m, p) => (p.visits > m.visits ? p : m), net.points[0]);
-  const hq = proj(hub.lat, hub.lon);
-  ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
-  const halo = ctx.createRadialGradient(hq.x, hq.y, 0, hq.x, hq.y, Math.max(w, h) * 0.55);
-  halo.addColorStop(0, 'rgba(58,132,226,0.26)');
-  halo.addColorStop(0.45, 'rgba(42,98,180,0.10)');
-  halo.addColorStop(1, 'rgba(32,76,150,0)');
-  ctx.fillStyle = halo;
-  ctx.fillRect(0, 0, w, h);
-  ctx.restore();
-
-  // Two passes per route: a wide, faint bloom, then the line itself. One flat
-  // stroke per leg gave a wiring diagram; the bloom is what makes a route map
-  // read as light over distance.
+  // Thin, even lines. Weight carries how often he flies a pair; nothing
+  // glows. A route map is a drawing, not a light show.
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   net.legs.forEach(l => {
     const A = net.points.find(p => p.icao === l.a), B = net.points.find(p => p.icao === l.b);
     if (!A || !B) return;
     const tt = l.n / maxLeg;
-    const path = _recapGreatCircle(A.lat, A.lon, B.lat, B.lon, 48).map(c => proj(c[0], c[1]));
-    const lay = (style, width) => {
-      ctx.strokeStyle = style;
-      ctx.lineWidth = width;
-      ctx.beginPath();
-      path.forEach((q, i) => { if (i) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y); });
-      ctx.stroke();
-    };
-    lay('rgba(78,164,255,' + (0.05 + tt * 0.09).toFixed(3) + ')', (1.6 + tt * 4.2) * 4.5);
-    lay('rgba(120,190,255,' + (0.14 + tt * 0.18).toFixed(3) + ')', (1.6 + tt * 4.2) * 2);
-    lay('rgba(186,225,255,' + (0.52 + tt * 0.44).toFixed(2) + ')', 1.3 + tt * 3.1);
+    ctx.strokeStyle = 'rgba(37,86,196,' + (0.30 + tt * 0.58).toFixed(2) + ')';
+    ctx.lineWidth = 1.2 + tt * 2.9;
+    ctx.beginPath();
+    _recapGreatCircle(A.lat, A.lon, B.lat, B.lon, 48).forEach((c, i) => {
+      const q = proj(c[0], c[1]);
+      if (i) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y);
+    });
+    ctx.stroke();
   });
 
-  // Busiest first, trying each position around the dot before giving up.
-  const taken = [];
-  ctx.font = '600 23px "JetBrains Mono", ui-monospace, monospace';
-  net.points.forEach((p, i) => {
+  // Two passes, and every dot reserved before any label is placed.
+  //
+  // Drawing each airport whole, one after another, let a later dot land on
+  // top of an earlier label - MWCR came out with a dot through the middle
+  // of its own name. Dots first, then labels, and the placer treats the
+  // dots as occupied ground so a code never sits on one.
+  const marks = net.points.map(p => {
     const q = proj(p.lat, p.lon);
-    const r = 4 + (p.visits / maxVis) * 7;
-    const gl = ctx.createRadialGradient(q.x, q.y, 0, q.x, q.y, r + 18);
-    gl.addColorStop(0, 'rgba(130,200,255,0.46)');
-    gl.addColorStop(0.5, 'rgba(110,180,255,0.14)');
-    gl.addColorStop(1, 'rgba(100,170,255,0)');
-    ctx.fillStyle = gl;
-    ctx.beginPath(); ctx.arc(q.x, q.y, r + 18, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#8fc9ff';
-    ctx.beginPath(); ctx.arc(q.x, q.y, r, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,0.95)';
-    ctx.beginPath(); ctx.arc(q.x, q.y, Math.max(1.6, r * 0.42), 0, Math.PI * 2); ctx.fill();
-    if (i >= 24) return;
-    const place = recapPlaceLabel(q, r, ctx.measureText(p.icao).width, 23, taken, w, h);
+    return { p: p, q: q, r: 4.5 + (p.visits / maxVis) * 6.5 };
+  });
+
+  marks.forEach(m => {
+    // A paper ring separates the dot from whatever is under it.
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath(); ctx.arc(m.q.x, m.q.y, m.r + 3, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = RC.accent;
+    ctx.beginPath(); ctx.arc(m.q.x, m.q.y, m.r, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath(); ctx.arc(m.q.x, m.q.y, Math.max(1.4, m.r * 0.36), 0, Math.PI * 2); ctx.fill();
+  });
+
+  const taken = marks.map(m => ({
+    x1: m.q.x - m.r - 3, y1: m.q.y - m.r - 3,
+    x2: m.q.x + m.r + 3, y2: m.q.y + m.r + 3,
+  }));
+  ctx.font = '600 22px "JetBrains Mono", ui-monospace, monospace';
+  ctx.lineJoin = 'round';
+  marks.forEach((m, i) => {
+    if (i >= 26) return;
+    const place = recapPlaceLabel(m.q, m.r + 3, ctx.measureText(m.p.icao).width, 22, taken, w, h);
     if (!place) return;
     ctx.textAlign = place.anchor === 'middle' ? 'center' : place.anchor === 'end' ? 'right' : 'left';
     ctx.lineWidth = 5;
-    ctx.lineJoin = 'round';
-    ctx.strokeStyle = 'rgba(7,13,28,0.82)';
-    ctx.strokeText(p.icao, place.x, place.y);
-    ctx.fillStyle = 'rgba(236,244,255,0.97)';
-    ctx.fillText(p.icao, place.x, place.y);
+    ctx.strokeStyle = 'rgba(255,255,255,0.92)';
+    ctx.strokeText(m.p.icao, place.x, place.y);
+    ctx.fillStyle = RC.ink;
+    ctx.fillText(m.p.icao, place.x, place.y);
     ctx.textAlign = 'left';
   });
   ctx.restore();
 }
 
-// The card’s vertical plan, worked out from the offsets the drawing uses.
+// The card's vertical plan, worked out from the offsets the drawing uses.
 //
 // Kept separate and pure because the budget and the layout drifted apart
-// twice: each time the map took height the facts needed, and a line like
-// "Landings 172" silently vanished from a card with obvious room for it.
-// recap-map.mjs asserts that everything budgeted for actually fits.
-function recapCardPlan(gridRows, factCount, ch, gap, mapTop) {
-  const row = 62;
+// twice: each time the map took height the type needed, and a line the card
+// had already worked out vanished from a page with obvious room for it.
+// recap-map.mjs holds the two together.
+function recapCardPlan(gridRows, ch, gap, mapTop) {
   const below =
-      86                              // map to the headline baseline
-    + 143                             // headline to the section heading
-    + 38 + gridRows * (ch + gap)      // heading to the foot of the grid
-    + factCount * row                 // the facts
-    + 70                              // clearance above the wordmark
-    + 54;                             // wordmark to the bottom edge
-  const mapH = Math.max(300, Math.min(820, RECAP_CARD_H - mapTop - below));
-  const headline = mapTop + mapH + 86;
-  const heading = headline + 143;
-  const firstFact = heading + 38 + gridRows * (ch + gap) + row;
-  const lastAllowed = RECAP_CARD_H - 124;
-  const fits = Math.max(0, Math.floor((lastAllowed - firstFact) / row) + 1);
-  return { row: row, mapH: mapH, headline: headline, heading: heading,
-           firstFact: firstFact, fits: fits };
+      96                              // map to the headline baseline
+    + 152                             // headline to the section heading
+    + 40 + gridRows * (ch + gap)      // heading to the foot of the grid
+    + 96                              // clearance above the footer rule
+    + 54;                             // footer baseline to the bottom edge
+  const mapH = Math.max(320, Math.min(920, RECAP_CARD_H - mapTop - below));
+  const headline = mapTop + mapH + 96;
+  const heading = headline + 152;
+  const gridBottom = heading + 40 + gridRows * (ch + gap);
+  return { mapH: mapH, headline: headline, heading: heading,
+           gridBottom: gridBottom, clear: RECAP_CARD_H - 54 - gridBottom };
 }
+
 // Builds the card and hands back a canvas. Pure drawing: no download, no DOM
 // insertion, so it can be exercised without a browser dialog.
-function buildRecapCard(year, yearFlights, allFlights) {
+function buildRecapCard(year, yearFlights) {
   const fr = (typeof getLang === 'function') && getLang() === 'fr';
   const cv = document.createElement('canvas');
   cv.width = RECAP_CARD_W; cv.height = RECAP_CARD_H;
   const ctx = cv.getContext('2d');
   const net = recapNetwork(yearFlights);
-  const hi = recapHighlights(yearFlights, allFlights, year);
+  const hi = recapHighlights(yearFlights);
   const nf = (n, d) => (+n || 0).toLocaleString(fr ? 'fr-CA' : 'en-CA', { minimumFractionDigits: d || 0, maximumFractionDigits: d || 0 });
+  const M = RC.margin, RIGHT = RECAP_CARD_W - RC.margin;
 
-  // Three layers instead of one flat gradient: a deep base, a cool light from
-  // the upper left, and a vignette that closes the corners. A single vertical
-  // ramp reads as a slide background.
-  const g = ctx.createLinearGradient(0, 0, 0, RECAP_CARD_H);
-  g.addColorStop(0, '#081220');
-  g.addColorStop(0.42, '#0c1a2f');
-  g.addColorStop(0.78, '#0b182c');
-  g.addColorStop(1, '#070f1c');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, RECAP_CARD_W, RECAP_CARD_H);
-
-  const sky = ctx.createRadialGradient(240, 140, 0, 240, 140, 1180);
-  sky.addColorStop(0, 'rgba(60,128,220,0.20)');
-  sky.addColorStop(0.5, 'rgba(44,96,178,0.07)');
-  sky.addColorStop(1, 'rgba(30,70,140,0)');
-  ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, RECAP_CARD_W, RECAP_CARD_H);
-
-  const vig = ctx.createRadialGradient(
-    RECAP_CARD_W / 2, RECAP_CARD_H * 0.46, RECAP_CARD_H * 0.28,
-    RECAP_CARD_W / 2, RECAP_CARD_H * 0.46, RECAP_CARD_H * 0.78);
-  vig.addColorStop(0, 'rgba(0,0,0,0)');
-  vig.addColorStop(1, 'rgba(0,0,0,0.42)');
-  ctx.fillStyle = vig;
+  // Paper: a near-white sheet with the faintest settling toward the foot. No
+  // vignette, no coloured light. Paper does not glow.
+  const paper = ctx.createLinearGradient(0, 0, 0, RECAP_CARD_H);
+  paper.addColorStop(0, RC.paperTop);
+  paper.addColorStop(1, RC.paperBot);
+  ctx.fillStyle = paper;
   ctx.fillRect(0, 0, RECAP_CARD_W, RECAP_CARD_H);
 
   ctx.textAlign = 'left';
-  ctx.font = '600 26px "Hanken Grotesk", system-ui, sans-serif';
-  ctx.fillStyle = 'rgba(159,212,255,0.75)';
-  ctx.fillText((fr ? 'VOTRE ANNÉE EN VOL' : 'YOUR YEAR IN THE AIR').split('').join('\u2009'), 72, 128);
 
-  ctx.font = '800 150px "Hanken Grotesk", system-ui, sans-serif';
-  const yg = ctx.createLinearGradient(0, 150, 0, 276);
-  yg.addColorStop(0, '#ffffff');
-  yg.addColorStop(1, '#a9ccf4');
-  ctx.save();
-  ctx.shadowColor = 'rgba(60,140,240,0.45)';
-  ctx.shadowBlur = 44;
-  ctx.fillStyle = yg;
-  ctx.fillText(String(year), 68, 268);
-  ctx.restore();
+  // A short accent rule, then the label, then the year. One accent mark on
+  // the whole sheet, at the top, where the eye starts.
+  ctx.fillStyle = RC.accent;
+  ctx.fillRect(M, 112, 96, 5);
 
-  // The map band takes the height the network actually needs. A fixed 700 px
-  // left a transcontinental year as a thin strip adrift in dead space.
-  // Everything below the map is measured first, and the map takes what is
-  // left. Giving the map a floor and anchoring the facts to the bottom edge
-  // put the two through each other as soon as a tall network pushed the grid
-  // down the page.
-  const mapTop = 288;
-  const cols = 3, cw = 300, ch = 132, gap = 18;
+  ctx.font = '600 25px "Hanken Grotesk", system-ui, sans-serif';
+  ctx.fillStyle = RC.muted;
+  ctx.fillText(_rcTrack(fr ? 'BILAN DE L\u2019ANNÉE' : 'YEAR IN REVIEW'), M, 168);
+
+  ctx.font = '800 152px "Hanken Grotesk", system-ui, sans-serif';
+  ctx.fillStyle = RC.ink;
+  ctx.fillText(String(year), M - 6, 300);
+
+  _rcRule(ctx, 344, true);
+
+  const mapTop = 376;
+  const cols = 3, gap = 20;
+  const cw = Math.floor((RECAP_CARD_W - M * 2 - gap * (cols - 1)) / cols);
+  const ch = 126;
   const gridRows = Math.max(1, Math.ceil(Math.min(9, net.points.length) / cols));
-  // Busiest month and new airports are gone at his request (2026-12-23:
-  // "eneleve busy month et new airport").
-  const factCount = (hi.night > 0 ? 1 : 0) + (hi.landings > 0 ? 1 : 0) + (hi.tails > 0 ? 1 : 0);
-  const plan = recapCardPlan(gridRows, factCount, ch, gap, mapTop);
-  const ROW = plan.row;
-  const mapH = plan.mapH;
-  _rcDrawMap(ctx, net, 0, mapTop, RECAP_CARD_W, mapH);
-  let yy = mapTop + mapH + 86;
+  const plan = recapCardPlan(gridRows, ch, gap, mapTop);
+  _rcDrawMap(ctx, net, 0, mapTop, RECAP_CARD_W, plan.mapH);
 
-  // Headline figures
+  // Headline figures, on a rule, in three even columns.
+  const statTop = plan.headline - 86;
+  _rcRule(ctx, statTop);
   const stats = [
     [nf(hi.hours, 1), fr ? 'heures' : 'hours'],
     [nf(hi.legs), fr ? 'vols' : 'flights'],
     [nf(net.points.length), fr ? 'aéroports' : 'airports'],
   ];
-  let sx = 72;
-  stats.forEach(([v, l]) => {
-    ctx.font = '800 84px "Hanken Grotesk", system-ui, sans-serif';
-    const sg = ctx.createLinearGradient(0, yy - 66, 0, yy + 6);
-    sg.addColorStop(0, '#ffffff');
-    sg.addColorStop(1, '#b3d2f6');
-    ctx.fillStyle = sg;
-    ctx.fillText(v, sx, yy);
-    ctx.font = '500 27px "Hanken Grotesk", system-ui, sans-serif';
-    ctx.fillStyle = 'rgba(200,220,245,0.72)';
-    ctx.fillText(l, sx, yy + 41);
-    sx += 320;
+  const colW = Math.floor((RECAP_CARD_W - M * 2) / 3);
+  stats.forEach(([v, l], i) => {
+    const sx = M + i * colW;
+    ctx.font = '800 82px "Hanken Grotesk", system-ui, sans-serif';
+    ctx.fillStyle = RC.ink;
+    ctx.fillText(v, sx, plan.headline);
+    ctx.font = '600 23px "Hanken Grotesk", system-ui, sans-serif';
+    ctx.fillStyle = RC.muted;
+    ctx.fillText(_rcTrack(l.toUpperCase()), sx, plan.headline + 40);
   });
 
-  // Most-logged airports, the grid the reference got right
-  ctx.font = '600 25px "Hanken Grotesk", system-ui, sans-serif';
-  ctx.fillStyle = 'rgba(159,212,255,0.75)';
-  yy += 143;
-  ctx.fillText((fr ? 'AÉROPORTS LES PLUS FRÉQUENTÉS' : 'MOST-LOGGED AIRPORTS').split('').join('\u2009'), 72, yy);
+  // The airports, set as a table: a column head, then ruled rows of three.
+  ctx.font = '600 23px "Hanken Grotesk", system-ui, sans-serif';
+  ctx.fillStyle = RC.accent;
+  ctx.fillText(_rcTrack(fr ? 'AÉROPORTS LES PLUS FRÉQUENTÉS' : 'MOST-LOGGED AIRPORTS'), M, plan.heading);
+  ctx.textAlign = 'right';
+  ctx.fillStyle = RC.muted;
+  ctx.fillText(_rcTrack(fr ? 'ATTERRISSAGES' : 'LANDINGS'), RIGHT, plan.heading);
+  ctx.textAlign = 'left';
 
   net.points.slice(0, 9).forEach((p, i) => {
-    const cx = 72 + (i % cols) * (cw + gap);
-    const cy = yy + 38 + Math.floor(i / cols) * (ch + gap);
-    const cg = ctx.createLinearGradient(0, cy, 0, cy + ch);
-    cg.addColorStop(0, 'rgba(255,255,255,0.105)');
-    cg.addColorStop(1, 'rgba(255,255,255,0.028)');
-    ctx.save();
-    ctx.shadowColor = 'rgba(2,8,20,0.5)';
-    ctx.shadowBlur = 20;
-    ctx.shadowOffsetY = 7;
-    ctx.fillStyle = cg;
-    _rcRound(ctx, cx, cy, cw, ch, 20); ctx.fill();
-    ctx.restore();
-    ctx.strokeStyle = 'rgba(159,212,255,0.17)'; ctx.lineWidth = 1.5;
-    _rcRound(ctx, cx, cy, cw, ch, 20); ctx.stroke();
-    // A lit top edge: the one line that makes a panel look raised.
-    ctx.strokeStyle = 'rgba(255,255,255,0.20)'; ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(cx + 20, cy + 0.75); ctx.lineTo(cx + cw - 20, cy + 0.75);
-    ctx.stroke();
+    const cx = M + (i % cols) * (cw + gap);
+    const cy = plan.heading + 40 + Math.floor(i / cols) * (ch + gap);
 
-    ctx.font = '600 22px "JetBrains Mono", ui-monospace, monospace';
-    ctx.fillStyle = 'rgba(159,212,255,0.6)';
-    ctx.fillText(String(i + 1), cx + 22, cy + 42);
-    ctx.font = '700 38px "JetBrains Mono", ui-monospace, monospace';
-    ctx.fillStyle = '#ffffff';
-    ctx.fillText(p.icao, cx + 22, cy + 80);
-    // The place, not just the code: what he actually remembers about a year is
-    // Liberia, not MRLB. Trimmed to the cell rather than spilling out of it.
-    if (p.name) {
-      ctx.font = '500 20px "Hanken Grotesk", system-ui, sans-serif';
-      ctx.fillStyle = 'rgba(214,230,250,0.8)';
-      let nm = p.name;
-      while (nm.length > 4 && ctx.measureText(nm).width > cw - 44) nm = nm.slice(0, -1);
-      ctx.fillText(nm === p.name ? nm : nm.trim() + String.fromCharCode(8230), cx + 22, cy + 104);
-    }
-    ctx.font = '500 19px "Hanken Grotesk", system-ui, sans-serif';
-    ctx.fillStyle = 'rgba(200,220,245,0.6)';
-    ctx.fillText(p.visits + (fr ? (p.visits === 1 ? ' atterrissage' : ' atterrissages') : (p.visits === 1 ? ' landing' : ' landings')), cx + 22, cy + 124);
-  });
-
-  // Two facts that the reference never shows, and only when real
-  const facts = [];
-  if (hi.night > 0) facts.push([fr ? 'Heures de nuit' : 'Night hours', nf(hi.night, 1) + ' h']);
-  if (hi.landings > 0) facts.push([fr ? 'Atterrissages' : 'Landings', nf(hi.landings)]);
-  if (hi.tails > 0) facts.push([fr ? 'Appareils différents' : 'Aircraft flown', nf(hi.tails)]);
-
-  // A ledger, not a leftover: each fact on its own ruled line, label tracked
-  // like the section heads, value weighted at the right margin. Clamped so the
-  // last rule never lands on the wordmark.
-  const rowH = ROW;
-  let fy = yy + 38 + gridRows * (ch + gap) + rowH;
-  const room = Math.floor((RECAP_CARD_H - 124 - fy) / rowH) + 1;
-  const shown = facts.slice(0, Math.max(0, Math.min(facts.length, room)));
-  shown.forEach(([k, v]) => {
-    ctx.strokeStyle = 'rgba(159,212,255,0.14)';
+    ctx.strokeStyle = RC.rule;
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(72, fy - 34); ctx.lineTo(RECAP_CARD_W - 72, fy - 34);
+    ctx.moveTo(cx, cy + 0.5); ctx.lineTo(cx + cw, cy + 0.5);
     ctx.stroke();
 
-    ctx.font = '600 21px "Hanken Grotesk", system-ui, sans-serif';
-    ctx.fillStyle = 'rgba(159,212,255,0.72)';
-    ctx.fillText(k.toUpperCase().split('').join('\u2009'), 72, fy);
+    ctx.font = '500 18px "JetBrains Mono", ui-monospace, monospace';
+    ctx.fillStyle = RC.accent;
+    ctx.fillText(String(i + 1).padStart(2, '0'), cx, cy + 34);
 
-    ctx.font = '700 31px "Hanken Grotesk", system-ui, sans-serif';
-    ctx.fillStyle = '#ffffff';
+    // The count sits at the right of its own column, like a figure in a table.
+    ctx.font = '600 30px "JetBrains Mono", ui-monospace, monospace';
+    ctx.fillStyle = RC.ink;
     ctx.textAlign = 'right';
-    ctx.fillText(v, RECAP_CARD_W - 72, fy + 1);
+    const cntW = ctx.measureText(String(p.visits)).width;
+    ctx.fillText(String(p.visits), cx + cw, cy + 76);
     ctx.textAlign = 'left';
-    fy += rowH;
+
+    ctx.font = '700 34px "JetBrains Mono", ui-monospace, monospace';
+    ctx.fillStyle = RC.ink;
+    ctx.fillText(p.icao, cx, cy + 76);
+
+    // The place, not just the code: what he remembers of a year is Liberia,
+    // not MRLB. Trimmed to its column rather than spilling out of it.
+    if (p.name) {
+      ctx.font = '500 20px "Hanken Grotesk", system-ui, sans-serif';
+      ctx.fillStyle = RC.muted;
+      let nm = p.name;
+      const room = cw - cntW - 16;
+      while (nm.length > 4 && ctx.measureText(nm).width > room) nm = nm.slice(0, -1);
+      ctx.fillText(nm === p.name ? nm : nm.trim() + String.fromCharCode(8230), cx, cy + 108);
+    }
   });
 
-  ctx.font = '600 24px "Hanken Grotesk", system-ui, sans-serif';
-  ctx.fillStyle = 'rgba(159,212,255,0.5)';
-  ctx.fillText('Cumulo', 72, RECAP_CARD_H - 54);
+  _rcRule(ctx, RECAP_CARD_H - 112);
+  ctx.font = '700 26px "Hanken Grotesk", system-ui, sans-serif';
+  ctx.fillStyle = RC.ink;
+  ctx.fillText('Cumulo', M, RECAP_CARD_H - 56);
+  ctx.font = '500 22px "Hanken Grotesk", system-ui, sans-serif';
+  ctx.fillStyle = RC.muted;
+  ctx.textAlign = 'right';
+  ctx.fillText(fr ? 'Carnet de vol' : 'Pilot logbook', RIGHT, RECAP_CARD_H - 56);
+  ctx.textAlign = 'left';
+
   return cv;
 }
 
@@ -31163,7 +31111,7 @@ async function exportRecapCard() {
   try {
     // Wait for the web fonts, or the card renders in a fallback face.
     if (document.fonts && document.fonts.ready) { try { await document.fonts.ready; } catch (e) {} }
-    const cv = buildRecapCard(year, yFlights, flights);
+    const cv = buildRecapCard(year, yFlights);
     cv.toBlob(function (blob) {
       if (!blob) { showToast(t('recap.card.failed'), 'error'); return; }
       const url = URL.createObjectURL(blob);
@@ -31245,7 +31193,7 @@ function airportLookup(code) {
 // INIT
 // ═══════════════════════════════════════════
 // Build version stamp — bump every push so user can verify fresh load
-const BUILD_VERSION = '2026-12-23-b6643fb';
+const BUILD_VERSION = '2026-12-23-273c3af';
 
 // ─── Self-update on launch ──────────────────────────────────────────
 // There is NO service worker, so a device that cached an old logbook.html

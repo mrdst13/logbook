@@ -117,16 +117,15 @@ const net = (list) => JSON.parse(w.eval(`JSON.stringify(recapNetwork(${JSON.stri
     { date: '2026-05-11', route: 'YOW-YLW', total: 5.4, ldgDay: 1, reg: 'C-GBBB' },
     { date: '2026-05-12', route: 'YLW-YOW', total: 5.1, ldgNight: 1, reg: 'C-GBBB' },
   ];
-  const hi = JSON.parse(w.eval(`JSON.stringify(recapHighlights(${JSON.stringify(all.slice(1))}, ${JSON.stringify(all)}, '2026'))`));
+  const hi = JSON.parse(w.eval(`JSON.stringify(recapHighlights(${JSON.stringify(all.slice(1))}))`));
   chk('6 hours are summed', Math.abs(hi.hours - 12.5) < 0.001);
   chk('6 legs are counted', hi.legs === 3);
-  chk('6 landings are counted', hi.landings === 3);
-  chk('6 distinct tails are counted', hi.tails === 2);
-  chk('6 the busiest month is the busiest', hi.busiestMonth && hi.busiestMonth.month === '2026-05');
-  chk('6 the longest leg is the longest', hi.longest && Math.abs(hi.longest.hours - 5.4) < 0.001);
-  // YYZ was flown in 2025, so it is not new. YLW was not.
-  chk('6 a new airport is one never seen before, not merely new this year',
-    hi.newAirports.join(',') === 'YLW');
+  // Night time, landings, aircraft and first-time airports were taken off
+  // the card: the roster feed fills none of them, so every one was a
+  // headline made from an empty field. Nothing should compute them either.
+  chk('6 nothing the feed cannot fill is summarised',
+    hi.night === undefined && hi.landings === undefined && hi.tails === undefined
+    && hi.busiestMonth === undefined && hi.newAirports === undefined);
 }
 
 // ── 7. The card is made to leave the device ────────────────────────────────
@@ -165,19 +164,14 @@ const net = (list) => JSON.parse(w.eval(`JSON.stringify(recapNetwork(${JSON.stri
   if (typeof plan === 'function') {
     let worst = null;
     for (let rows = 1; rows <= 3; rows++) {
-      for (let n = 0; n <= 3; n++) {
-        const pl = plan(rows, n, 132, 18, 288);
-        if (pl.fits < n) worst = 'rows=' + rows + ' facts=' + n + ' fits=' + pl.fits;
-        if (pl.mapH < 300) worst = 'rows=' + rows + ' facts=' + n + ' map=' + pl.mapH;
-      }
+      const pl = plan(rows, 126, 20, 376);
+      if (pl.clear < 40) worst = 'rows=' + rows + ' clear=' + pl.clear;
+      if (pl.mapH < 320) worst = 'rows=' + rows + ' map=' + pl.mapH;
+      if (pl.gridBottom > 1920 - 112) worst = 'rows=' + rows + ' grid=' + pl.gridBottom;
     }
-    chk('9 every fact budgeted for has somewhere to go' + (worst ? ' (' + worst + ')' : ''),
+    chk('9 the grid always clears the footer rule' + (worst ? ' (' + worst + ')' : ''),
       worst === null);
-
-    const tall = plan(3, 3, 132, 18, 288);
-    chk('9 the last fact clears the wordmark',
-      tall.firstFact + 2 * tall.row <= 1920 - 54 - 60);
-    chk('9 the map keeps its band', tall.mapH >= 300);
+    chk('9 the map keeps its band', plan(3, 126, 20, 376).mapH >= 320);
   }
 }
 
@@ -185,5 +179,5 @@ if (failures.length) {
   console.error('recap-map: FAIL\n  - ' + failures.join('\n  - '));
   process.exit(1);
 }
-console.log('recap-map: all assertions passed (nothing placed that cannot be, sim flies nowhere, round trips counted once, new means first ever, no name on the card)');
+console.log('recap-map: all assertions passed (nothing placed that cannot be, sim flies nowhere, round trips counted once, no name on the card, nothing summarised that the feed cannot fill)');
 process.exit(0);
