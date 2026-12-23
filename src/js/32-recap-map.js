@@ -26,13 +26,26 @@ function recapNetwork(flightsArr) {
   let unplaced = 0, placed = 0;
 
   const coords = (typeof AIRPORT_COORDS !== 'undefined') ? AIRPORT_COORDS : {};
+  // Where each resolved airport actually is. The curated table answers first
+  // because it carries Cumulo's own naming, then the full OurAirports set.
+  //
+  // Grand Cayman showed up in "new airports" at the foot of the card — that
+  // list reads route codes and needs no position — while the map drew neither
+  // a dot nor a line for it, because nothing knew where GCM was. One source of
+  // truth for "can this be placed" ends that split. (Martin 2026-12-23: "tu la
+  // mis en bas dans new airport mais tu as pas mis la ligne ces tout".)
+  const place = {};
   const toIcao = (code) => {
     if (!code) return '';
     const c = String(code).trim().toUpperCase();
-    if (coords[c]) return c;
+    if (coords[c]) { place[c] = coords[c]; return c; }
     if (typeof iataToIcao === 'function') {
       const i = iataToIcao(c);
-      if (i && coords[i]) return i;
+      if (i && coords[i]) { place[i] = coords[i]; return i; }
+    }
+    if (typeof airportLookup === 'function') {
+      const a = airportLookup(c);
+      if (a) { place[a.icao] = { lat: a.lat, lon: a.lon, name: a.name }; return a.icao; }
     }
     return '';
   };
@@ -48,7 +61,7 @@ function recapNetwork(flightsArr) {
 
     [[a, false], [b, true]].forEach(([icao, isArrival]) => {
       if (!pts[icao]) {
-        const c = coords[icao];
+        const c = place[icao] || coords[icao];
         pts[icao] = { icao: icao, lat: c.lat, lon: c.lon, name: c.name || '', visits: 0 };
       }
       if (isArrival) pts[icao].visits++;
@@ -190,56 +203,52 @@ function recapBounds(points) {
   return { minLat, maxLat, minLon, maxLon };
 }
 
-// The coast, projected and clipped to the frame.
+// Land, projected into frame coordinates as closed rings.
 //
-// The graticule that first stood here was not enough: correct arcs over an
-// empty field still read as a flat scribble. Land behind them is what makes a
-// route map a map. Returns an array of point runs in frame coordinates, each
-// already broken where it leaves the view, so a continent on the far side of
-// the world costs a couple of comparisons rather than a stroke.
-function recapCoastPaths(proj, w, h) {
-  if (typeof coastlineLines !== 'function') return [];
-  const pad = 60;
-  const inView = (q) => q.x > -pad && q.x < w + pad && q.y > -pad && q.y < h + pad;
+// Outlines made a wireframe; filled ground makes a map. A polygon is kept when
+// any part of it could touch the frame, which at continental zoom is a handful
+// of them, and dropped whole otherwise — cheaper than clipping, and the fill
+// rule does the rest.
+function recapLandPaths(proj, w, h) {
+  if (typeof landPolygons !== 'function') return [];
+  const pad = 140;
   const out = [];
-  coastlineLines().forEach(line => {
-    let run = [];
-    for (let i = 0; i < line.length; i++) {
-      const q = proj(line[i][1], line[i][0]);   // stored [lon, lat]
-      if (inView(q)) {
-        run.push(q);
-      } else {
-        // Keep the step that leaves the frame so the stroke reaches the edge
-        // instead of stopping short of it.
-        if (run.length) { run.push(q); out.push(run); run = []; }
-      }
+  landPolygons().forEach(poly => {
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    const pts = new Array(poly.length);
+    for (let i = 0; i < poly.length; i++) {
+      const q = proj(poly[i][1], poly[i][0]);
+      pts[i] = q;
+      if (q.x < minX) minX = q.x; if (q.x > maxX) maxX = q.x;
+      if (q.y < minY) minY = q.y; if (q.y > maxY) maxY = q.y;
     }
-    if (run.length > 1) out.push(run);
+    if (maxX < -pad || minX > w + pad || maxY < -pad || minY > h + pad) return;
+    out.push(pts);
   });
-  return out.filter(r => r.length > 1);
+  return out;
 }
 
 // Where a code can sit next to its dot.
 //
-// The first version offered one position — to the right — and dropped the
-// label when that overlapped something already drawn. In a hub network that
-// silently hid half the names: Martin, 2026-12-22, "pourquoi certrain aeroport
-// on voit pas le nom". Eight positions are tried in order of preference, so a
-// code is only dropped when the dot is genuinely boxed in.
+// One position — to the right — meant a label was dropped whenever that spot
+// was busy, which on a hub network silently hid half the names (Martin,
+// 2026-12-22: "pourquoi certrain aeroport on voit pas le nom"). Eight are
+// tried in order of preference, so a code only goes missing when its dot is
+// genuinely boxed in.
 //
 // `taken` accumulates the boxes already used. Returns {x, y, anchor} or null.
 function recapPlaceLabel(q, r, textW, textH, taken, frameW, frameH) {
   const gap = r + 6;
   const half = textH / 2;
   const cands = [
-    { dx:  gap,        dy: half - 1,  anchor: 'start' },
-    { dx: -gap,        dy: half - 1,  anchor: 'end'   },
-    { dx:  0,          dy: -gap - 1,  anchor: 'middle' },
-    { dx:  0,          dy:  gap + textH - 2, anchor: 'middle' },
-    { dx:  gap * 0.75, dy: -gap * 0.75, anchor: 'start' },
-    { dx: -gap * 0.75, dy: -gap * 0.75, anchor: 'end'   },
-    { dx:  gap * 0.75, dy:  gap * 0.9 + half, anchor: 'start' },
-    { dx: -gap * 0.75, dy:  gap * 0.9 + half, anchor: 'end'   },
+    { dx:  gap,        dy: half - 1,          anchor: 'start'  },
+    { dx: -gap,        dy: half - 1,          anchor: 'end'    },
+    { dx:  0,          dy: -gap - 1,          anchor: 'middle' },
+    { dx:  0,          dy:  gap + textH - 2,  anchor: 'middle' },
+    { dx:  gap * 0.75, dy: -gap * 0.75,       anchor: 'start'  },
+    { dx: -gap * 0.75, dy: -gap * 0.75,       anchor: 'end'    },
+    { dx:  gap * 0.75, dy:  gap * 0.9 + half, anchor: 'start'  },
+    { dx: -gap * 0.75, dy:  gap * 0.9 + half, anchor: 'end'    },
   ];
   for (const c of cands) {
     const x = q.x + c.dx, y = q.y + c.dy;
@@ -272,8 +281,8 @@ function recapMapSVG(net, opts) {
   const maxLeg = net.legs.reduce((m, l) => Math.max(m, l.n), 1);
   const maxVis = net.points.reduce((m, p) => Math.max(m, p.visits), 1);
 
-  const grat = recapCoastPaths(proj, w, h)
-    .map(run => `<path d="${run.map((q, i) => (i ? 'L' : 'M') + q.x.toFixed(1) + ' ' + q.y.toFixed(1)).join(' ')}" fill="none" stroke="var(--text-muted)" stroke-width="1.1" stroke-opacity="0.8" stroke-linejoin="round" stroke-linecap="round"/>`)
+  const grat = recapLandPaths(proj, w, h)
+    .map(ring => `<path d="${ring.map((q, i) => (i ? 'L' : 'M') + q.x.toFixed(1) + ' ' + q.y.toFixed(1)).join(' ')}Z" fill="var(--recap-land)" stroke="var(--recap-coast)" stroke-width="0.7" stroke-linejoin="round"/>`)
     .join('');
 
   const arcs = net.legs.map(l => {
@@ -396,18 +405,47 @@ function _rcDrawMap(ctx, net, x, y, w, h) {
   const proj = _recapProject(net.points, w, h, 72);
   const maxLeg = net.legs.reduce((m, l) => Math.max(m, l.n), 1);
   const maxVis = net.points.reduce((m, p) => Math.max(m, p.visits), 1);
-  ctx.save();
-  ctx.translate(x, y);
 
-  ctx.strokeStyle = 'rgba(150,190,240,0.30)';
-  ctx.lineWidth = 1.4;
-  ctx.lineJoin = 'round';
-  ctx.lineCap = 'round';
-  recapCoastPaths(proj, w, h).forEach(run => {
-    ctx.beginPath();
-    run.forEach((q, i) => { if (i) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y); });
-    ctx.stroke();
+  // Drawn on its own surface and then placed, for two reasons: the land is
+  // whole polygons that run far past the frame, and the map has to stop where
+  // the numbers begin — it was painting a continent behind the heading and
+  // under the airport grid. Its own surface also lets the edges be erased into
+  // a fade, so the map ends softly instead of at a ruled line.
+  const off = document.createElement('canvas');
+  off.width = w; off.height = h;
+  const g = off.getContext('2d');
+
+  g.fillStyle = '#1b2c4b';
+  g.strokeStyle = 'rgba(138,182,236,0.50)';
+  g.lineWidth = 1;
+  g.lineJoin = 'round';
+  recapLandPaths(proj, w, h).forEach(ring => {
+    g.beginPath();
+    ring.forEach((q, i) => { if (i) g.lineTo(q.x, q.y); else g.moveTo(q.x, q.y); });
+    g.closePath();
+    g.fill();
+    g.stroke();
   });
+
+  // Erase into transparency at the edges so the ground dissolves into the card
+  // instead of ending on a ruled line.
+  const fadeTop = Math.min(90, h * 0.14), fadeBot = Math.min(150, h * 0.22);
+  g.globalCompositeOperation = 'destination-out';
+  let gr = g.createLinearGradient(0, 0, 0, fadeTop);
+  gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, w, fadeTop);
+  gr = g.createLinearGradient(0, h - fadeBot, 0, h);
+  gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,1)');
+  g.fillStyle = gr; g.fillRect(0, h - fadeBot, w, fadeBot);
+  g.globalCompositeOperation = 'source-over';
+
+  ctx.save();
+  ctx.drawImage(off, x, y);
+  // Routes and dots are clipped to the frame but never faded.
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  ctx.clip();
+  ctx.translate(x, y);
 
   net.legs.forEach(l => {
     const A = net.points.find(p => p.icao === l.a), B = net.points.find(p => p.icao === l.b);
@@ -438,8 +476,12 @@ function _rcDrawMap(ctx, net, x, y, w, h) {
     if (i >= 24) return;
     const place = recapPlaceLabel(q, r, ctx.measureText(p.icao).width, 23, taken, w, h);
     if (!place) return;
-    ctx.fillStyle = 'rgba(233,242,255,0.95)';
     ctx.textAlign = place.anchor === 'middle' ? 'center' : place.anchor === 'end' ? 'right' : 'left';
+    ctx.lineWidth = 5;
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = 'rgba(7,13,28,0.82)';
+    ctx.strokeText(p.icao, place.x, place.y);
+    ctx.fillStyle = 'rgba(236,244,255,0.97)';
     ctx.fillText(p.icao, place.x, place.y);
     ctx.textAlign = 'left';
   });
@@ -487,8 +529,8 @@ function buildRecapCard(year, yearFlights, allFlights) {
       120                                   // headline figures
     + 80                                    // section heading
     + gridRows * (ch + gap)                 // the airport grid
-    + 44                                    // air before the facts
-    + factCount * 54                        // the facts
+    + 62                                    // air before the facts
+    + factCount * 62                        // the facts
     + 96;                                   // footer and bottom margin
   const mapH = Math.max(300, Math.min(820, RECAP_CARD_H - mapTop - belowMap));
   _rcDrawMap(ctx, net, 0, mapTop, RECAP_CARD_W, mapH);
@@ -559,19 +601,30 @@ function buildRecapCard(year, yearFlights, allFlights) {
   if (hi.landings > 0) facts.push([fr ? 'Atterrissages' : 'Landings', nf(hi.landings)]);
   if (hi.tails > 0) facts.push([fr ? 'Appareils différents' : 'Aircraft flown', nf(hi.tails)]);
 
-  // Never so low that the last line sits on the wordmark.
-  let fy = Math.min(yy + 38 + gridRows * (ch + gap) + 44,
-                    RECAP_CARD_H - 118 - (Math.max(1, facts.slice(0, 3).length) - 1) * 54);
-  facts.slice(0, 3).forEach(([k, v]) => {
-    ctx.font = '500 24px "Hanken Grotesk", system-ui, sans-serif';
-    ctx.fillStyle = 'rgba(200,220,245,0.6)';
-    ctx.fillText(k, 72, fy);
-    ctx.font = '700 32px "Hanken Grotesk", system-ui, sans-serif';
+  // A ledger, not a leftover: each fact on its own ruled line, label tracked
+  // like the section heads, value weighted at the right margin. Clamped so the
+  // last rule never lands on the wordmark.
+  const rowH = 62;
+  let fy = yy + 38 + gridRows * (ch + gap) + 62;
+  const room = Math.floor((RECAP_CARD_H - 124 - fy) / rowH) + 1;
+  const shown = facts.slice(0, Math.max(0, Math.min(3, room)));
+  shown.forEach(([k, v]) => {
+    ctx.strokeStyle = 'rgba(159,212,255,0.14)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(72, fy - 34); ctx.lineTo(RECAP_CARD_W - 72, fy - 34);
+    ctx.stroke();
+
+    ctx.font = '600 21px "Hanken Grotesk", system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(159,212,255,0.72)';
+    ctx.fillText(k.toUpperCase().split('').join('\u2009'), 72, fy);
+
+    ctx.font = '700 31px "Hanken Grotesk", system-ui, sans-serif';
     ctx.fillStyle = '#ffffff';
     ctx.textAlign = 'right';
-    ctx.fillText(v, RECAP_CARD_W - 72, fy);
+    ctx.fillText(v, RECAP_CARD_W - 72, fy + 1);
     ctx.textAlign = 'left';
-    fy += 54;
+    fy += rowH;
   });
 
   ctx.font = '600 24px "Hanken Grotesk", system-ui, sans-serif';

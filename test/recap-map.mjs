@@ -95,8 +95,9 @@ const net = (list) => JSON.parse(w.eval(`JSON.stringify(recapNetwork(${JSON.stri
   // route is the accent colour, the coast is muted.
   const routes = (svg.match(/stroke="var\(--accent\)"/g) || []).length;
   chk('5 an arc is drawn per pair', routes === 3);
-  chk('5 the coast is drawn behind them',
-    (svg.match(/stroke="var\(--text-muted\)"/g) || []).length > 5);
+  // Land is filled with its own token; routes keep the accent.
+  chk('5 the land is drawn behind them',
+    (svg.match(/fill="var\(--recap-land\)"/g) || []).length > 3);
   chk('5 a dot is drawn per airport', (svg.match(/<circle /g) || []).length === 8);
   const xs = [...svg.matchAll(/<text x="([\d.]+)"/g)].map(m => +m[1]);
   chk('5 no label runs off the right edge', xs.every(x => x < 900));

@@ -132,3 +132,17 @@
   #page-schedule .sched-dow { padding: 5px 4px; font-size: 9.5px; }
   #page-schedule .sched-month { min-width: 8rem; font-size: 14px; }
 }
+
+/* ── Year Recap map ──────────────────────────────────────────────
+   Two tokens only: the ground and its edge. The routes keep --accent,
+   so the map stays part of the app rather than a picture dropped into
+   it, and dark mode gets a night-chart palette instead of an inverted
+   day one. */
+:root {
+  --recap-land: #e8ecf3;
+  --recap-coast: #c2ccdb;
+}
+[data-theme="dark"] {
+  --recap-land: #16233c;
+  --recap-coast: rgba(126, 170, 224, 0.45);
+}
