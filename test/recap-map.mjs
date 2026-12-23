@@ -93,12 +93,16 @@ const net = (list) => JSON.parse(w.eval(`JSON.stringify(recapNetwork(${JSON.stri
   ]), { width: 900 })`);
   // Routes and coastline are both paths, told apart by their stroke: the
   // route is the accent colour, the coast is muted.
+  // Each leg is drawn twice, a bloom under the line; each airport is four
+  // circles, halo to lit core. Counting shapes would make the test a
+  // transcript of the drawing, so count the things themselves.
   const routes = (svg.match(/stroke="var\(--accent\)"/g) || []).length;
-  chk('5 an arc is drawn per pair', routes === 3);
-  // Land is filled with its own token; routes keep the accent.
+  chk('5 every pair is drawn, bloom and line', routes === 3 * 2);
   chk('5 the land is drawn behind them',
-    (svg.match(/fill="var\(--recap-land\)"/g) || []).length > 3);
-  chk('5 a dot is drawn per airport', (svg.match(/<circle /g) || []).length === 8);
+    (svg.match(/fill="url\(#recapGround\)"/g) || []).length > 3
+    && svg.indexOf('linearGradient id="recapGround"') !== -1);
+  const circles = (svg.match(/<circle /g) || []).length;
+  chk('5 a dot is drawn per airport, halo to core', circles === 4 * 4);
   const xs = [...svg.matchAll(/<text x="([\d.]+)"/g)].map(m => +m[1]);
   chk('5 no label runs off the right edge', xs.every(x => x < 900));
   chk('5 no label runs off the left edge', xs.every(x => x > 0));
@@ -147,6 +151,34 @@ const net = (list) => JSON.parse(w.eval(`JSON.stringify(recapNetwork(${JSON.stri
   });
   const src = readFileSync(join(root, 'src/js/32-recap-map.js'), 'utf8');
   chk('8 unplaced legs reach the note under the map', src.indexOf('recap.map.partial') !== -1);
+}
+
+// ── 9. The card's vertical plan ─────────────────────────────
+//
+// The budget and the drawing drifted apart twice. Both times the map took
+// height the facts needed, and a line the card had already worked out —
+// "Landings 172" — was dropped from a page with obvious room for it. One
+// function now decides both; these assertions hold it to that.
+{
+  const plan = w.recapCardPlan;
+  chk('9 the plan is reachable', typeof plan === 'function');
+  if (typeof plan === 'function') {
+    let worst = null;
+    for (let rows = 1; rows <= 3; rows++) {
+      for (let n = 0; n <= 3; n++) {
+        const pl = plan(rows, n, 132, 18, 288);
+        if (pl.fits < n) worst = 'rows=' + rows + ' facts=' + n + ' fits=' + pl.fits;
+        if (pl.mapH < 300) worst = 'rows=' + rows + ' facts=' + n + ' map=' + pl.mapH;
+      }
+    }
+    chk('9 every fact budgeted for has somewhere to go' + (worst ? ' (' + worst + ')' : ''),
+      worst === null);
+
+    const tall = plan(3, 3, 132, 18, 288);
+    chk('9 the last fact clears the wordmark',
+      tall.firstFact + 2 * tall.row <= 1920 - 54 - 60);
+    chk('9 the map keeps its band', tall.mapH >= 300);
+  }
 }
 
 if (failures.length) {

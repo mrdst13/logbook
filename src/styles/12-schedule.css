@@ -139,10 +139,14 @@
    it, and dark mode gets a night-chart palette instead of an inverted
    day one. */
 :root {
-  --recap-land: #e8ecf3;
+  --recap-land: #e3e9f2;
+  --recap-land-lit: #f2f5fa;
   --recap-coast: #c2ccdb;
+  --recap-core: #ffffff;
 }
 [data-theme="dark"] {
-  --recap-land: #16233c;
-  --recap-coast: rgba(126, 170, 224, 0.45);
+  --recap-land: #152541;
+  --recap-land-lit: #24406e;
+  --recap-coast: rgba(150, 196, 250, 0.42);
+  --recap-core: #f2f8ff;
 }

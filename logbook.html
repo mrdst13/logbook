@@ -5231,12 +5231,16 @@ body.dark .alert-bar.red    { background: var(--danger-soft);   color: var(--dan
    it, and dark mode gets a night-chart palette instead of an inverted
    day one. */
 :root {
-  --recap-land: #e8ecf3;
+  --recap-land: #e3e9f2;
+  --recap-land-lit: #f2f5fa;
   --recap-coast: #c2ccdb;
+  --recap-core: #ffffff;
 }
 [data-theme="dark"] {
-  --recap-land: #16233c;
-  --recap-coast: rgba(126, 170, 224, 0.45);
+  --recap-land: #152541;
+  --recap-land-lit: #24406e;
+  --recap-coast: rgba(150, 196, 250, 0.42);
+  --recap-core: #f2f8ff;
 }
 </style>
 </head>
@@ -30689,7 +30693,7 @@ function recapMapSVG(net, opts) {
   const maxVis = net.points.reduce((m, p) => Math.max(m, p.visits), 1);
 
   const grat = recapLandPaths(proj, w, h)
-    .map(ring => `<path d="${ring.map((q, i) => (i ? 'L' : 'M') + q.x.toFixed(1) + ' ' + q.y.toFixed(1)).join(' ')}Z" fill="var(--recap-land)" stroke="var(--recap-coast)" stroke-width="0.7" stroke-linejoin="round"/>`)
+    .map(ring => `<path d="${ring.map((q, i) => (i ? 'L' : 'M') + q.x.toFixed(1) + ' ' + q.y.toFixed(1)).join(' ')}Z" fill="url(#recapGround)" stroke="var(--recap-coast)" stroke-width="0.7" stroke-linejoin="round"/>`)
     .join('');
 
   const arcs = net.legs.map(l => {
@@ -30702,7 +30706,10 @@ function recapMapSVG(net, opts) {
     const t = l.n / maxLeg;
     const sw = (0.9 + t * 2.6).toFixed(2);
     const op = (0.3 + t * 0.55).toFixed(2);
-    return `<path d="${path}" fill="none" stroke="var(--accent)" stroke-width="${sw}" stroke-opacity="${op}" stroke-linecap="round" stroke-linejoin="round"/>`;
+    // Bloom under the line: a single flat stroke reads as wiring, two read
+    // as light carried over distance.
+    return `<path d="${path}" fill="none" stroke="var(--accent)" stroke-width="${(+sw * 4).toFixed(2)}" stroke-opacity="${(+op * 0.16).toFixed(3)}" stroke-linecap="round" stroke-linejoin="round"/>`
+         + `<path d="${path}" fill="none" stroke="var(--accent)" stroke-width="${sw}" stroke-opacity="${op}" stroke-linecap="round" stroke-linejoin="round"/>`;
   }).join('');
 
   // Busiest first, so the airports that matter most keep the best positions.
@@ -30717,10 +30724,16 @@ function recapMapSVG(net, opts) {
         lab = `<text x="${place.x.toFixed(1)}" y="${place.y.toFixed(1)}" text-anchor="${place.anchor}" font-family="var(--font-mono)" font-size="11" font-weight="600" fill="var(--text)" paint-order="stroke" stroke="var(--bg-surface)" stroke-width="3">${esc(p.icao)}</text>`;
       }
     }
-    return `<circle cx="${q.x.toFixed(1)}" cy="${q.y.toFixed(1)}" r="${r}" fill="var(--accent)" fill-opacity="0.92"/><circle cx="${q.x.toFixed(1)}" cy="${q.y.toFixed(1)}" r="${(+r + 2.6).toFixed(1)}" fill="var(--accent)" fill-opacity="0.14"/>${lab}`;
+    const X = q.x.toFixed(1), Y = q.y.toFixed(1);
+    return `<circle cx="${X}" cy="${Y}" r="${(+r + 5).toFixed(1)}" fill="var(--accent)" fill-opacity="0.10"/>`
+         + `<circle cx="${X}" cy="${Y}" r="${(+r + 2.4).toFixed(1)}" fill="var(--accent)" fill-opacity="0.20"/>`
+         + `<circle cx="${X}" cy="${Y}" r="${r}" fill="var(--accent)"/>`
+         + `<circle cx="${X}" cy="${Y}" r="${Math.max(1, +r * 0.4).toFixed(1)}" fill="var(--recap-core)"/>`
+         + lab;
   }).join('');
 
-  return `<svg viewBox="0 0 ${w} ${h}" width="100%" height="auto" role="img" preserveAspectRatio="xMidYMid meet" style="display:block">${grat}${arcs}${dots}</svg>`;
+  const defs = `<defs><linearGradient id="recapGround" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--recap-land-lit)"/><stop offset="1" stop-color="var(--recap-land)"/></linearGradient></defs>`;
+  return `<svg viewBox="0 0 ${w} ${h}" width="100%" height="auto" role="img" preserveAspectRatio="xMidYMid meet" style="display:block">${defs}${grat}${arcs}${dots}</svg>`;
 }
 
 // ─── The facts worth putting on a card ─────────────────────────────────────
@@ -30822,15 +30835,35 @@ function _rcDrawMap(ctx, net, x, y, w, h) {
   off.width = w; off.height = h;
   const g = off.getContext('2d');
 
-  g.fillStyle = '#1b2c4b';
-  g.strokeStyle = 'rgba(138,182,236,0.50)';
-  g.lineWidth = 1;
-  g.lineJoin = 'round';
-  recapLandPaths(proj, w, h).forEach(ring => {
+  // Lit from above and casting a shadow, so the ground sits under the routes
+  // instead of beside them. Flat fill plus hairline read as a diagram.
+  const rings = recapLandPaths(proj, w, h);
+  const lg = g.createLinearGradient(0, 0, 0, h);
+  lg.addColorStop(0, '#24406e');
+  lg.addColorStop(0.55, '#1c3156');
+  lg.addColorStop(1, '#152541');
+  const trace = () => rings.forEach(ring => {
     g.beginPath();
     ring.forEach((q, i) => { if (i) g.lineTo(q.x, q.y); else g.moveTo(q.x, q.y); });
     g.closePath();
     g.fill();
+  });
+  g.save();
+  g.fillStyle = lg;
+  g.shadowColor = 'rgba(2,7,18,0.55)';
+  g.shadowBlur = 26;
+  g.shadowOffsetY = 7;
+  trace();
+  g.restore();
+
+  // A lit edge where the land meets the water.
+  g.strokeStyle = 'rgba(150,196,250,0.42)';
+  g.lineWidth = 1.2;
+  g.lineJoin = 'round';
+  rings.forEach(ring => {
+    g.beginPath();
+    ring.forEach((q, i) => { if (i) g.lineTo(q.x, q.y); else g.moveTo(q.x, q.y); });
+    g.closePath();
     g.stroke();
   });
 
@@ -30854,20 +30887,40 @@ function _rcDrawMap(ctx, net, x, y, w, h) {
   ctx.clip();
   ctx.translate(x, y);
 
+  // Light centred on the airport he flies most, so the card is lit by his own
+  // year rather than by an arbitrary corner.
+  const hub = net.points.reduce((m, p) => (p.visits > m.visits ? p : m), net.points[0]);
+  const hq = proj(hub.lat, hub.lon);
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const halo = ctx.createRadialGradient(hq.x, hq.y, 0, hq.x, hq.y, Math.max(w, h) * 0.55);
+  halo.addColorStop(0, 'rgba(58,132,226,0.26)');
+  halo.addColorStop(0.45, 'rgba(42,98,180,0.10)');
+  halo.addColorStop(1, 'rgba(32,76,150,0)');
+  ctx.fillStyle = halo;
+  ctx.fillRect(0, 0, w, h);
+  ctx.restore();
+
+  // Two passes per route: a wide, faint bloom, then the line itself. One flat
+  // stroke per leg gave a wiring diagram; the bloom is what makes a route map
+  // read as light over distance.
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
   net.legs.forEach(l => {
     const A = net.points.find(p => p.icao === l.a), B = net.points.find(p => p.icao === l.b);
     if (!A || !B) return;
     const tt = l.n / maxLeg;
-    ctx.strokeStyle = 'rgba(96,180,255,' + (0.30 + tt * 0.55).toFixed(2) + ')';
-    ctx.lineWidth = 1.6 + tt * 4.2;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.beginPath();
-    _recapGreatCircle(A.lat, A.lon, B.lat, B.lon, 40).forEach((c, i) => {
-      const q = proj(c[0], c[1]);
-      if (i) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y);
-    });
-    ctx.stroke();
+    const path = _recapGreatCircle(A.lat, A.lon, B.lat, B.lon, 48).map(c => proj(c[0], c[1]));
+    const lay = (style, width) => {
+      ctx.strokeStyle = style;
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      path.forEach((q, i) => { if (i) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y); });
+      ctx.stroke();
+    };
+    lay('rgba(78,164,255,' + (0.05 + tt * 0.09).toFixed(3) + ')', (1.6 + tt * 4.2) * 4.5);
+    lay('rgba(120,190,255,' + (0.14 + tt * 0.18).toFixed(3) + ')', (1.6 + tt * 4.2) * 2);
+    lay('rgba(186,225,255,' + (0.52 + tt * 0.44).toFixed(2) + ')', 1.3 + tt * 3.1);
   });
 
   // Busiest first, trying each position around the dot before giving up.
@@ -30876,10 +30929,16 @@ function _rcDrawMap(ctx, net, x, y, w, h) {
   net.points.forEach((p, i) => {
     const q = proj(p.lat, p.lon);
     const r = 4 + (p.visits / maxVis) * 7;
-    ctx.fillStyle = 'rgba(96,180,255,0.16)';
-    ctx.beginPath(); ctx.arc(q.x, q.y, r + 7, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#9fd4ff';
+    const gl = ctx.createRadialGradient(q.x, q.y, 0, q.x, q.y, r + 18);
+    gl.addColorStop(0, 'rgba(130,200,255,0.46)');
+    gl.addColorStop(0.5, 'rgba(110,180,255,0.14)');
+    gl.addColorStop(1, 'rgba(100,170,255,0)');
+    ctx.fillStyle = gl;
+    ctx.beginPath(); ctx.arc(q.x, q.y, r + 18, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#8fc9ff';
     ctx.beginPath(); ctx.arc(q.x, q.y, r, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.95)';
+    ctx.beginPath(); ctx.arc(q.x, q.y, Math.max(1.6, r * 0.42), 0, Math.PI * 2); ctx.fill();
     if (i >= 24) return;
     const place = recapPlaceLabel(q, r, ctx.measureText(p.icao).width, 23, taken, w, h);
     if (!place) return;
@@ -30895,6 +30954,30 @@ function _rcDrawMap(ctx, net, x, y, w, h) {
   ctx.restore();
 }
 
+// The card’s vertical plan, worked out from the offsets the drawing uses.
+//
+// Kept separate and pure because the budget and the layout drifted apart
+// twice: each time the map took height the facts needed, and a line like
+// "Landings 172" silently vanished from a card with obvious room for it.
+// recap-map.mjs asserts that everything budgeted for actually fits.
+function recapCardPlan(gridRows, factCount, ch, gap, mapTop) {
+  const row = 62;
+  const below =
+      86                              // map to the headline baseline
+    + 143                             // headline to the section heading
+    + 38 + gridRows * (ch + gap)      // heading to the foot of the grid
+    + factCount * row                 // the facts
+    + 70                              // clearance above the wordmark
+    + 54;                             // wordmark to the bottom edge
+  const mapH = Math.max(300, Math.min(820, RECAP_CARD_H - mapTop - below));
+  const headline = mapTop + mapH + 86;
+  const heading = headline + 143;
+  const firstFact = heading + 38 + gridRows * (ch + gap) + row;
+  const lastAllowed = RECAP_CARD_H - 124;
+  const fits = Math.max(0, Math.floor((lastAllowed - firstFact) / row) + 1);
+  return { row: row, mapH: mapH, headline: headline, heading: heading,
+           firstFact: firstFact, fits: fits };
+}
 // Builds the card and hands back a canvas. Pure drawing: no download, no DOM
 // insertion, so it can be exercised without a browser dialog.
 function buildRecapCard(year, yearFlights, allFlights) {
@@ -30906,11 +30989,30 @@ function buildRecapCard(year, yearFlights, allFlights) {
   const hi = recapHighlights(yearFlights, allFlights, year);
   const nf = (n, d) => (+n || 0).toLocaleString(fr ? 'fr-CA' : 'en-CA', { minimumFractionDigits: d || 0, maximumFractionDigits: d || 0 });
 
+  // Three layers instead of one flat gradient: a deep base, a cool light from
+  // the upper left, and a vignette that closes the corners. A single vertical
+  // ramp reads as a slide background.
   const g = ctx.createLinearGradient(0, 0, 0, RECAP_CARD_H);
-  g.addColorStop(0, '#0a1424');
-  g.addColorStop(0.55, '#0d1b30');
-  g.addColorStop(1, '#0a1526');
+  g.addColorStop(0, '#081220');
+  g.addColorStop(0.42, '#0c1a2f');
+  g.addColorStop(0.78, '#0b182c');
+  g.addColorStop(1, '#070f1c');
   ctx.fillStyle = g;
+  ctx.fillRect(0, 0, RECAP_CARD_W, RECAP_CARD_H);
+
+  const sky = ctx.createRadialGradient(240, 140, 0, 240, 140, 1180);
+  sky.addColorStop(0, 'rgba(60,128,220,0.20)');
+  sky.addColorStop(0.5, 'rgba(44,96,178,0.07)');
+  sky.addColorStop(1, 'rgba(30,70,140,0)');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, RECAP_CARD_W, RECAP_CARD_H);
+
+  const vig = ctx.createRadialGradient(
+    RECAP_CARD_W / 2, RECAP_CARD_H * 0.46, RECAP_CARD_H * 0.28,
+    RECAP_CARD_W / 2, RECAP_CARD_H * 0.46, RECAP_CARD_H * 0.78);
+  vig.addColorStop(0, 'rgba(0,0,0,0)');
+  vig.addColorStop(1, 'rgba(0,0,0,0.42)');
+  ctx.fillStyle = vig;
   ctx.fillRect(0, 0, RECAP_CARD_W, RECAP_CARD_H);
 
   ctx.textAlign = 'left';
@@ -30919,8 +31021,15 @@ function buildRecapCard(year, yearFlights, allFlights) {
   ctx.fillText((fr ? 'VOTRE ANNÉE EN VOL' : 'YOUR YEAR IN THE AIR').split('').join('\u2009'), 72, 128);
 
   ctx.font = '800 150px "Hanken Grotesk", system-ui, sans-serif';
-  ctx.fillStyle = '#ffffff';
+  const yg = ctx.createLinearGradient(0, 150, 0, 276);
+  yg.addColorStop(0, '#ffffff');
+  yg.addColorStop(1, '#a9ccf4');
+  ctx.save();
+  ctx.shadowColor = 'rgba(60,140,240,0.45)';
+  ctx.shadowBlur = 44;
+  ctx.fillStyle = yg;
   ctx.fillText(String(year), 68, 268);
+  ctx.restore();
 
   // The map band takes the height the network actually needs. A fixed 700 px
   // left a transcontinental year as a thin strip adrift in dead space.
@@ -30931,15 +31040,12 @@ function buildRecapCard(year, yearFlights, allFlights) {
   const mapTop = 288;
   const cols = 3, cw = 300, ch = 132, gap = 18;
   const gridRows = Math.max(1, Math.ceil(Math.min(9, net.points.length) / cols));
-  const factCount = Math.min(3, (hi.busiestMonth ? 1 : 0) + (hi.newAirports.length ? 1 : 0) + (hi.night > 0 ? 1 : 0) + 2);
-  const belowMap =
-      120                                   // headline figures
-    + 80                                    // section heading
-    + gridRows * (ch + gap)                 // the airport grid
-    + 62                                    // air before the facts
-    + factCount * 62                        // the facts
-    + 96;                                   // footer and bottom margin
-  const mapH = Math.max(300, Math.min(820, RECAP_CARD_H - mapTop - belowMap));
+  // Busiest month and new airports are gone at his request (2026-12-23:
+  // "eneleve busy month et new airport").
+  const factCount = (hi.night > 0 ? 1 : 0) + (hi.landings > 0 ? 1 : 0) + (hi.tails > 0 ? 1 : 0);
+  const plan = recapCardPlan(gridRows, factCount, ch, gap, mapTop);
+  const ROW = plan.row;
+  const mapH = plan.mapH;
   _rcDrawMap(ctx, net, 0, mapTop, RECAP_CARD_W, mapH);
   let yy = mapTop + mapH + 86;
 
@@ -30952,7 +31058,10 @@ function buildRecapCard(year, yearFlights, allFlights) {
   let sx = 72;
   stats.forEach(([v, l]) => {
     ctx.font = '800 84px "Hanken Grotesk", system-ui, sans-serif';
-    ctx.fillStyle = '#ffffff';
+    const sg = ctx.createLinearGradient(0, yy - 66, 0, yy + 6);
+    sg.addColorStop(0, '#ffffff');
+    sg.addColorStop(1, '#b3d2f6');
+    ctx.fillStyle = sg;
     ctx.fillText(v, sx, yy);
     ctx.font = '500 27px "Hanken Grotesk", system-ui, sans-serif';
     ctx.fillStyle = 'rgba(200,220,245,0.72)';
@@ -30969,10 +31078,23 @@ function buildRecapCard(year, yearFlights, allFlights) {
   net.points.slice(0, 9).forEach((p, i) => {
     const cx = 72 + (i % cols) * (cw + gap);
     const cy = yy + 38 + Math.floor(i / cols) * (ch + gap);
-    ctx.fillStyle = 'rgba(255,255,255,0.055)';
+    const cg = ctx.createLinearGradient(0, cy, 0, cy + ch);
+    cg.addColorStop(0, 'rgba(255,255,255,0.105)');
+    cg.addColorStop(1, 'rgba(255,255,255,0.028)');
+    ctx.save();
+    ctx.shadowColor = 'rgba(2,8,20,0.5)';
+    ctx.shadowBlur = 20;
+    ctx.shadowOffsetY = 7;
+    ctx.fillStyle = cg;
     _rcRound(ctx, cx, cy, cw, ch, 20); ctx.fill();
-    ctx.strokeStyle = 'rgba(159,212,255,0.16)'; ctx.lineWidth = 1.5;
+    ctx.restore();
+    ctx.strokeStyle = 'rgba(159,212,255,0.17)'; ctx.lineWidth = 1.5;
     _rcRound(ctx, cx, cy, cw, ch, 20); ctx.stroke();
+    // A lit top edge: the one line that makes a panel look raised.
+    ctx.strokeStyle = 'rgba(255,255,255,0.20)'; ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(cx + 20, cy + 0.75); ctx.lineTo(cx + cw - 20, cy + 0.75);
+    ctx.stroke();
 
     ctx.font = '600 22px "JetBrains Mono", ui-monospace, monospace';
     ctx.fillStyle = 'rgba(159,212,255,0.6)';
@@ -30996,14 +31118,6 @@ function buildRecapCard(year, yearFlights, allFlights) {
 
   // Two facts that the reference never shows, and only when real
   const facts = [];
-  if (hi.busiestMonth) {
-    const d = new Date(hi.busiestMonth.month + '-01T00:00:00Z');
-    const mname = d.toLocaleDateString(fr ? 'fr-CA' : 'en-CA', { month: 'long', timeZone: 'UTC' });
-    facts.push([fr ? 'Mois le plus chargé' : 'Busiest month', mname + ' · ' + nf(hi.busiestMonth.hours, 1) + ' h']);
-  }
-  if (hi.newAirports.length) {
-    facts.push([fr ? 'Nouveaux aéroports' : 'New airports', hi.newAirports.slice(0, 6).join('  ')]);
-  }
   if (hi.night > 0) facts.push([fr ? 'Heures de nuit' : 'Night hours', nf(hi.night, 1) + ' h']);
   if (hi.landings > 0) facts.push([fr ? 'Atterrissages' : 'Landings', nf(hi.landings)]);
   if (hi.tails > 0) facts.push([fr ? 'Appareils différents' : 'Aircraft flown', nf(hi.tails)]);
@@ -31011,10 +31125,10 @@ function buildRecapCard(year, yearFlights, allFlights) {
   // A ledger, not a leftover: each fact on its own ruled line, label tracked
   // like the section heads, value weighted at the right margin. Clamped so the
   // last rule never lands on the wordmark.
-  const rowH = 62;
-  let fy = yy + 38 + gridRows * (ch + gap) + 62;
+  const rowH = ROW;
+  let fy = yy + 38 + gridRows * (ch + gap) + rowH;
   const room = Math.floor((RECAP_CARD_H - 124 - fy) / rowH) + 1;
-  const shown = facts.slice(0, Math.max(0, Math.min(3, room)));
+  const shown = facts.slice(0, Math.max(0, Math.min(facts.length, room)));
   shown.forEach(([k, v]) => {
     ctx.strokeStyle = 'rgba(159,212,255,0.14)';
     ctx.lineWidth = 1;
@@ -31131,7 +31245,7 @@ function airportLookup(code) {
 // INIT
 // ═══════════════════════════════════════════
 // Build version stamp — bump every push so user can verify fresh load
-const BUILD_VERSION = '2026-12-23-089009e';
+const BUILD_VERSION = '2026-12-23-b6643fb';
 
 // ─── Self-update on launch ──────────────────────────────────────────
 // There is NO service worker, so a device that cached an old logbook.html
